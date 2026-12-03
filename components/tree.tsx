@@ -1,7 +1,7 @@
 "use client"
 
 import { Dialog } from "@base-ui/react/dialog"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { freeSpot, project, type Scene } from "../lib/scene"
 import { diorama } from "../lib/diorama"
@@ -172,10 +172,13 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
     lastTouch.current = performance.now()
   }
 
-  function goTo(note: Note) {
-    target.current = mod((note.theta + 90) / (360 / n), n)
-    lastTouch.current = performance.now()
-  }
+  const goTo = useCallback(
+    (note: Note) => {
+      target.current = mod((note.theta + 90) / (360 / n), n)
+      lastTouch.current = performance.now()
+    },
+    [n]
+  )
 
   async function post(name: string, text: string) {
     const spot = freeSpot(scene, Math.round(frame), notes)
@@ -313,7 +316,7 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
 
         <NoteStrip
           notes={notes}
-          onOpen={(note) => setOpen(note)}
+          onOpen={setOpen}
           onFocus={goTo}
         />
       </main>
@@ -497,7 +500,8 @@ function starBox([l, t, r, b]: number[]): React.CSSProperties {
  */
 const CARD = 132 // w-28 plus gap-5, in px
 
-function NoteStrip({
+// The row only changes with the notes, not with every frame of the tree.
+const NoteStrip = memo(function NoteStrip({
   notes,
   onOpen,
   onFocus,
@@ -620,4 +624,4 @@ function NoteStrip({
       })}
     </div>
   )
-}
+})
