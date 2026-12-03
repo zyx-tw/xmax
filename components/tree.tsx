@@ -312,7 +312,7 @@ export function Tree({ scene }: { scene: Scene }) {
             style={{ "--paper": PAPER[0] } as React.CSSProperties}
           >
             <span className="sticky block px-6 pt-4 pb-5 text-xl font-bold">
-              Write a note
+              Write
             </span>
           </button>
           <button
