@@ -10,7 +10,7 @@ MODE = argv[0] if argv else "preview"
 OUT = argv[1] if len(argv) > 1 else r"C:\dev\xmas\out"
 os.makedirs(OUT, exist_ok=True)
 D = r"C:\dev\xmas\glb"
-FRAMES = 72
+FRAMES = int(os.environ.get("FRAMES", "120"))
 RES = 1200
 random.seed(7)
 

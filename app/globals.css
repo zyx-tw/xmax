@@ -1,26 +1,48 @@
 @import "tailwindcss";
 
 @theme {
-  --font-hand: var(--font-hand), "Kaiti TC", "BiauKai", serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang TC",
+    "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
 
-html,
-body {
+/*
+ * The page follows the system theme: snow white by day, night blue by night.
+ * One flat color, the same as theme-color, so the page runs into the
+ * browser bars at the top and bottom without a seam.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f8fafc;
+  --glow: rgb(255 214 150 / 0.22);
+  --ink: #1d2738;
+  --flake: #b9c6d8;
+  --backdrop: rgb(233 238 245 / 0.75);
+  --error: #c8102e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141c3a;
+    --glow: rgb(255 196 120 / 0.18);
+    --ink: #fff8ec;
+    --flake: #ffffff;
+    --backdrop: rgb(11 20 48 / 0.7);
+    --error: #ffb3c7;
+  }
+}
+
+html {
   min-height: 100%;
+  background: var(--bg);
 }
 
 body {
   margin: 0;
-  color: #fff8ec;
-  font-family: var(--font-hand);
-  background:
-    radial-gradient(
-      60% 45% at 50% 55%,
-      rgb(255 196 120 / 0.18),
-      transparent 70%
-    ),
-    linear-gradient(#0b1430, #1b2a55 55%, #3a3466);
-  background-attachment: fixed;
+  min-height: 100svh;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  background: radial-gradient(60% 45% at 50% 55%, var(--glow), transparent 70%)
+    var(--bg);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -31,11 +53,11 @@ body {
   inset: -100vh 0 0;
   pointer-events: none;
   background-image:
-    radial-gradient(2px 2px at 20px 30px, #fff, transparent),
-    radial-gradient(2px 2px at 140px 80px, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 90px 160px, #fff, transparent),
-    radial-gradient(2.5px 2.5px at 200px 210px, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 260px 40px, #fff, transparent);
+    radial-gradient(2px 2px at 20px 30px, var(--flake), transparent),
+    radial-gradient(2px 2px at 140px 80px, var(--flake), transparent),
+    radial-gradient(1.5px 1.5px at 90px 160px, var(--flake), transparent),
+    radial-gradient(2.5px 2.5px at 200px 210px, var(--flake), transparent),
+    radial-gradient(1.5px 1.5px at 260px 40px, var(--flake), transparent);
   background-size: 300px 260px;
   opacity: 0.55;
 }
@@ -60,35 +82,35 @@ body {
 }
 
 /*
- * A sticky note: square paper, the glue strip a shade darker at the top,
- * and the bottom corner lifting off the surface (the shadow under it).
+ * A sticky note, as in Freeform: a flat square of paper with no border,
+ * lifted off the surface only by its shadow. The soft contact shadow sits
+ * tight under the paper; the longer one falls below it, darker at the
+ * middle, so the paper reads as bowed up at the corners.
  */
 .sticky {
   position: relative;
-  background:
-    linear-gradient(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0) 16%),
-    linear-gradient(160deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 40%),
-    var(--paper);
-  color: #3a2a1a;
+  background: var(--paper);
+  color: #2b2418;
   box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.12),
-    0 2px 4px rgb(0 0 0 / 0.12);
-  clip-path: polygon(0 0, 100% 0, 100% 86%, 88% 100%, 0 100%);
+    0 0.5px 1px rgb(0 0 0 / 0.1),
+    0 2px 4px rgb(0 0 0 / 0.08);
 }
 .sticky-wrap {
   position: relative;
-  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.28));
+  display: block;
 }
-/* The curled corner: a fold that catches the light. */
-.sticky-wrap::after {
+.sticky-wrap::before {
   content: "";
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 12%;
-  height: 14%;
-  background: linear-gradient(135deg, rgb(0 0 0 / 0.18), var(--paper) 55%);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
+  left: 4%;
+  right: 4%;
+  bottom: -2%;
+  height: 22%;
+  z-index: -1;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.38);
+  filter: blur(calc(var(--lift, 10px)));
+  transform: translateY(18%);
   pointer-events: none;
 }
 

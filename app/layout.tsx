@@ -1,29 +1,24 @@
 import type { Metadata, Viewport } from "next"
-import { LXGW_WenKai_TC } from "next/font/google"
 
 import "./globals.css"
 
-const hand = LXGW_WenKai_TC({
-  weight: ["400", "700"],
-  display: "swap",
-  preload: false,
-  variable: "--font-hand",
-})
-
 export const metadata: Metadata = {
-  title: "聖誕樹",
-  description: "寫一張便利貼，貼到聖誕樹上。",
+  title: "Christmas Tree",
+  description: "Write a sticky note and stick it on the tree.",
 }
 
 export const viewport: Viewport = {
-  themeColor: "#14213d",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: dark)", color: "#141c3a" },
+  ],
 }
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="zh-Hant" className={hand.variable}>
+    <html lang="en">
       <body>{children}</body>
     </html>
   )

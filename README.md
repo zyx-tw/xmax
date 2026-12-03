@@ -4,7 +4,7 @@ A Christmas tree at xmax.zyx.tw where anyone writes a sticky note, signs it with
 
 ## Features
 
-- A low-poly snowy island with the tree, a toy train, presents, a snowman and a reindeer, pre-rendered as a 72-frame turntable, so it runs on any phone
+- A low-poly snowy island with the tree, a toy train, presents, a snowman and a reindeer, pre-rendered as a 120-frame turntable, so it runs on any phone
 - Notes placed on the tree surface: each keeps an angle and a height, and the page projects it onto the frame shown
 - A nickname remembered in the browser, no sign-in
 - A list of every note; picking one turns the tree to it and opens it
@@ -28,7 +28,7 @@ Notes go to `data/xmas.db` (`DATA_DIR` moves it).
 blender -b --factory-startup --python render/scene.py -- full <out>
 ```
 
-It writes `f00.png` to `f71.png` and `scene.json` (camera and the tree's radius at each angle and height). Convert the frames to WebP into `public/frames/` and copy `scene.json` to `public/`.
+It writes `f00.png` to `f119.png` and `scene.json` (camera and the tree's radius at each angle and height). Convert the frames to WebP into `public/frames/` and copy `scene.json` to `public/`.
 
 ## Deploy
 
@@ -37,4 +37,3 @@ ci builds the image in the pull request; a merge to main ships it to VM 117 thro
 ## Credits
 
 - 3D models: [Holiday Kit](https://kenney.nl/assets/holiday-kit) by Kenney, CC0.
-- Font: LXGW WenKai TC, SIL Open Font License.
