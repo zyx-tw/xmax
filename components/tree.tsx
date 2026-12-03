@@ -21,17 +21,16 @@ const NAME_KEY = "xmas-name"
 const AUTO_TURN_S = 40
 const IDLE_MS = 3000
 
-function paperOf(name: string) {
-  let h = 0
-  for (const c of name) h = (h * 31 + c.codePointAt(0)!) >>> 0
-  return PAPER[h % PAPER.length]
+const mod = (a: number, n: number) => ((a % n) + n) % n
+
+// Each note takes the next color in turn, so neighbours differ.
+function paperOf(id: number) {
+  return PAPER[mod(id, PAPER.length)]
 }
 
 function tiltOf(id: number) {
   return ((id * 47) % 17) - 8
 }
-
-const mod = (a: number, n: number) => ((a % n) + n) % n
 
 export function Tree({ scene }: { scene: Scene }) {
   const n = scene.frames
@@ -44,7 +43,6 @@ export function Tree({ scene }: { scene: Scene }) {
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState<Note | null>(null)
   const [writing, setWriting] = useState(false)
-  const [listing, setListing] = useState(false)
   const [fresh, setFresh] = useState<number | null>(null)
   const lastTouch = useRef(0)
   const target = useRef<number | null>(null)
@@ -56,7 +54,7 @@ export function Tree({ scene }: { scene: Scene }) {
     lastT: number
   } | null>(null)
   const dragged = useRef(false)
-  const paused = writing || listing || open !== null
+  const paused = writing || open !== null
   const pausedRef = useRef(paused)
   useEffect(() => {
     pausedRef.current = paused
@@ -71,7 +69,7 @@ export function Tree({ scene }: { scene: Scene }) {
     for (const i of order) {
       const img = new Image()
       img.decoding = "async"
-      img.src = `/frames/f${String(i).padStart(2, "0")}.webp`
+      img.src = `/frames/f${String(i).padStart(2, "0")}.avif`
       if (i === 0) img.onload = () => setReady(true)
       images.current[i] = img
     }
@@ -244,7 +242,7 @@ export function Tree({ scene }: { scene: Scene }) {
         <h1 className="sr-only">Christmas Tree</h1>
         {/* On a phone the view crops into the tree so notes stay big enough to tap. */}
         <div
-          className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100svh-9rem))] sm:overflow-visible"
+          className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100svh-13rem))] sm:overflow-visible"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -291,7 +289,7 @@ export function Tree({ scene }: { scene: Scene }) {
                       className="sticky-wrap block"
                       style={
                         {
-                          "--paper": paperOf(note.name),
+                          "--paper": paperOf(note.id),
                           transform: `scale(${scale}) scaleX(${0.4 + 0.6 * p.facing}) rotate(${tiltOf(note.id)}deg)`,
                         } as React.CSSProperties
                       }
@@ -301,31 +299,33 @@ export function Tree({ scene }: { scene: Scene }) {
                   </button>
                 )
               })}
+            {ready && scene.star && (
+              <button
+                type="button"
+                aria-label="Write a note"
+                onClick={() => {
+                  if (!dragged.current) setWriting(true)
+                }}
+                className="absolute z-[150] cursor-pointer rounded-full"
+                style={starBox(scene.star)}
+              />
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
-          <button
-            type="button"
-            onClick={() => setWriting(true)}
-            className="sticky-wrap -rotate-2 transition-transform hover:-rotate-1 hover:scale-105 active:scale-95"
-            style={{ "--paper": PAPER[0] } as React.CSSProperties}
-          >
-            <span className="sticky block px-6 pt-4 pb-5 text-xl font-bold">
-              Write
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setListing(true)}
-            className="text-lg text-[var(--ink)]/80 underline decoration-[var(--ink)]/30 underline-offset-4 hover:text-[var(--ink)]"
-          >
-            All notes ({notes.length})
-          </button>
-        </div>
+        <NoteStrip
+          notes={notes}
+          onOpen={(note) => setOpen(note)}
+          onFocus={goTo}
+        />
       </main>
 
-      <Write open={writing} onOpenChange={setWriting} onPost={post} />
+      <Write
+        open={writing}
+        onOpenChange={setWriting}
+        onPost={post}
+        color={paperOf(Math.max(0, ...notes.map((n) => n.id)) + 1)}
+      />
 
       <Sheet
         open={open !== null}
@@ -333,57 +333,12 @@ export function Tree({ scene }: { scene: Scene }) {
         label={open ? `Note from ${open.name}` : "Note"}
       >
         {open && (
-          <BigNote color={paperOf(open.name)} tilt={tiltOf(open.id) / 3}>
+          <BigNote color={paperOf(open.id)} tilt={tiltOf(open.id) / 3}>
             <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
               {open.text}
             </p>
-            <p className="mt-4 flex items-baseline justify-between text-lg">
-              <span className="text-[#3a2a1a]/55">
-                {new Date(open.createdAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </span>
-              <span className="font-bold">{open.name}</span>
-            </p>
+            <p className="mt-4 text-right text-lg font-bold">{open.name}</p>
           </BigNote>
-        )}
-      </Sheet>
-
-      <Sheet open={listing} onOpenChange={setListing} label="All notes" wide>
-        {notes.length === 0 ? (
-          <p className="text-center text-xl">No notes yet</p>
-        ) : (
-          <ul className="grid max-h-[80svh] grid-cols-2 gap-5 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4">
-            {[...notes].reverse().map((note) => (
-              <li key={note.id}>
-                <button
-                  type="button"
-                  className="sticky-wrap block w-full transition-transform hover:scale-105"
-                  style={
-                    {
-                      "--paper": paperOf(note.name),
-                      transform: `rotate(${tiltOf(note.id) / 3}deg)`,
-                    } as React.CSSProperties
-                  }
-                  onClick={() => {
-                    setListing(false)
-                    goTo(note)
-                    setTimeout(() => setOpen(note), 700)
-                  }}
-                >
-                  <span className="sticky flex aspect-square flex-col p-3 text-left">
-                    <span className="line-clamp-4 flex-1 text-base leading-snug break-words">
-                      {note.text}
-                    </span>
-                    <span className="truncate text-right text-sm font-bold">
-                      {note.name}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
       </Sheet>
     </>
@@ -395,13 +350,11 @@ function Sheet({
   open,
   onOpenChange,
   label,
-  wide = false,
   children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   label: string
-  wide?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -410,15 +363,15 @@ function Sheet({
         <Dialog.Backdrop className="fixed inset-0 z-[200] bg-[var(--backdrop)] backdrop-blur-sm transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup
           aria-label={label}
-          className={cn(
-            "fixed top-1/2 left-1/2 z-[201] w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 outline-none",
-            wide && "w-[min(94vw,56rem)]"
-          )}
+          className="fixed top-1/2 left-1/2 z-[201] w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 outline-none"
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
           {children}
-          <Dialog.Close className="absolute -top-12 right-0 px-2 py-1 text-lg text-[var(--ink)]/80 hover:text-[var(--ink)]">
-            Close
+          <Dialog.Close
+            aria-label="Close"
+            className="absolute -top-14 right-0 p-2 text-2xl leading-none transition-transform hover:scale-110 active:scale-95"
+          >
+            ❌
           </Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -458,10 +411,12 @@ function Write({
   open,
   onOpenChange,
   onPost,
+  color,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPost: (name: string, text: string) => Promise<string | null>
+  color: string
 }) {
   // The dialog body only mounts on the client, so reading storage here is safe.
   const [name, setName] = useState(() =>
@@ -487,7 +442,7 @@ function Write({
   return (
     <Sheet open={open} onOpenChange={onOpenChange} label="Write a note">
       <form onSubmit={submit}>
-        <BigNote color={paperOf(name.trim() || "?")} tilt={-1.5}>
+        <BigNote color={color} tilt={-1.5}>
           <label htmlFor="text" className="sr-only">
             Message
           </label>
@@ -527,5 +482,128 @@ function Write({
         </div>
       </form>
     </Sheet>
+  )
+}
+
+/** The star's button, a little larger than the star so it is easy to hit. */
+function starBox([l, t, r, b]: number[]): React.CSSProperties {
+  const pad = 0.25 * (r - l)
+  return {
+    left: `${(l - pad) * 100}%`,
+    top: `${(t - pad) * 100}%`,
+    width: `${(r - l + 2 * pad) * 100}%`,
+    height: `${(b - t + 2 * pad) * 100}%`,
+  }
+}
+
+/**
+ * The notes as a row along the bottom, swiped sideways. The row loops: it
+ * lays the notes out three times and, once a swipe settles, jumps back into
+ * the middle copy. The note that settles in the center turns the tree to it.
+ */
+function NoteStrip({
+  notes,
+  onOpen,
+  onFocus,
+}: {
+  notes: Note[]
+  onOpen: (note: Note) => void
+  onFocus: (note: Note) => void
+}) {
+  const row = useRef<HTMLDivElement>(null)
+  const shown = useMemo(() => [...notes].reverse(), [notes])
+  const n = shown.length
+  const loops = n > 1
+  const copies = loops ? 3 : 1
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const jumping = useRef(false)
+
+  // Width of one copy of the row: from the first card to the first card of the next copy.
+  const copyWidth = useCallback(() => {
+    const el = row.current
+    if (!el || !loops) return 0
+    const cards = el.children
+    return (
+      (cards[n] as HTMLElement).offsetLeft -
+      (cards[0] as HTMLElement).offsetLeft
+    )
+  }, [loops, n])
+
+  // Start in the middle copy, and stay there when notes come and go.
+  useEffect(() => {
+    const el = row.current
+    if (!el || !loops) return
+    jumping.current = true
+    el.scrollLeft = copyWidth()
+    requestAnimationFrame(() => (jumping.current = false))
+  }, [loops, n, copyWidth])
+
+  function onScroll() {
+    if (jumping.current) return
+    if (settle.current) clearTimeout(settle.current)
+    settle.current = setTimeout(() => {
+      const el = row.current
+      if (!el) return
+      const mid = el.scrollLeft + el.clientWidth / 2
+      let best = 0
+      let bestD = Infinity
+      Array.from(el.children).forEach((c, i) => {
+        const h = c as HTMLElement
+        const d = Math.abs(h.offsetLeft + h.offsetWidth / 2 - mid)
+        if (d < bestD) {
+          bestD = d
+          best = i
+        }
+      })
+      onFocus(shown[best % n])
+      if (!loops) return
+      const w = copyWidth()
+      const copy = Math.floor(best / n)
+      if (copy !== 1) {
+        jumping.current = true
+        el.scrollLeft += (1 - copy) * w
+        requestAnimationFrame(() => (jumping.current = false))
+      }
+    }, 140)
+  }
+
+  if (n === 0) return null
+  return (
+    <div
+      ref={row}
+      onScroll={onScroll}
+      className="flex w-full snap-x snap-mandatory gap-5 overflow-x-auto px-[calc(50%-3.5rem)] pt-3 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {Array.from({ length: n * copies }, (_, i) => {
+        const note = shown[i % n]
+        return (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Note from ${note.name}`}
+            aria-hidden={loops && Math.floor(i / n) !== 1 ? true : undefined}
+            tabIndex={loops && Math.floor(i / n) !== 1 ? -1 : undefined}
+            onClick={() => onOpen(note)}
+            className="sticky-wrap block w-28 shrink-0 snap-center transition-transform hover:scale-105 active:scale-95"
+            style={
+              {
+                "--paper": paperOf(note.id),
+                "--lift": "6px",
+                transform: `rotate(${tiltOf(note.id) / 3}deg)`,
+              } as React.CSSProperties
+            }
+          >
+            <span className="sticky flex aspect-square flex-col p-2.5 text-left">
+              <span className="line-clamp-4 flex-1 text-sm leading-snug break-words">
+                {note.text}
+              </span>
+              <span className="truncate text-right text-xs font-bold">
+                {note.name}
+              </span>
+            </span>
+          </button>
+        )
+      })}
+    </div>
   )
 }

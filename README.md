@@ -1,13 +1,14 @@
 # xmax
 
-A Christmas tree at xmax.zyx.tw where anyone writes a sticky note, signs it with a nickname and sticks it on the tree. The tree turns as you drag it, and every note opens to be read.
+A Christmas tree at xmax.zyx.tw where anyone writes a sticky note, signs it with a nickname and sticks it on the tree. Press the star to write. The tree turns as you drag it, and every note opens to be read.
 
 ## Features
 
-- A low-poly snowy island with the tree, a toy train, presents, a snowman and a reindeer, pre-rendered as a 120-frame turntable, so it runs on any phone
+- A low-poly snow field with the tree, a toy train, heaps of presents, a snowman and a reindeer, pre-rendered as a 120-frame turntable, so it runs on any phone
+- The field fades out toward the edge of the picture, into a page that follows the system light or dark theme
 - Notes placed on the tree surface: each keeps an angle and a height, and the page projects it onto the frame shown
 - A nickname remembered in the browser, no sign-in
-- A list of every note; picking one turns the tree to it and opens it
+- Every note in a looping row along the bottom; the note that settles in the center turns the tree to it, and a tap opens it
 - At most 10 notes a minute from one address
 - The owner deletes a note with `DELETE /api/notes?id=<id>` and the `XMAX_TOKEN` bearer token
 
@@ -28,7 +29,7 @@ Notes go to `data/xmas.db` (`DATA_DIR` moves it).
 blender -b --factory-startup --python render/scene.py -- full <out>
 ```
 
-It writes `f00.png` to `f119.png` and `scene.json` (camera and the tree's radius at each angle and height). Convert the frames to WebP into `public/frames/` and copy `scene.json` to `public/`.
+It writes `f00.png` to `f119.png` and `scene.json` (camera and the tree's radius at each angle and height). Convert the frames to AVIF (quality 50; WebP bands the soft alpha of the fading field) into `public/frames/` and copy `scene.json` to `public/`.
 
 ## Deploy
 
