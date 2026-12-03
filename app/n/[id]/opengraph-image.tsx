@@ -16,7 +16,9 @@ const files = join(process.cwd(), "node_modules/@fontsource")
 const fonts = Promise.all([
   readFile(join(files, "gaegu/files/gaegu-latin-400-normal.woff")),
   readFile(join(files, "gaegu/files/gaegu-latin-700-normal.woff")),
-  readFile(join(files, "huninn/files/huninn-chinese-traditional-400-normal.woff")),
+  readFile(
+    join(files, "huninn/files/huninn-chinese-traditional-400-normal.woff")
+  ),
 ])
 
 // The paper's outline: 55% paper, 45% brown, as .sticky does in CSS.
@@ -37,68 +39,66 @@ export default async function Image({
   const [gaegu, gaeguBold, huninn] = await fonts
   const paper = note ? paperOf(note.id) : paperOf(0)
   return new ImageResponse(
-    (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#f8fafc",
+        fontFamily: "Gaegu, Huninn",
+        color: "#2b2418",
+      }}
+    >
       <div
         style={{
-          width: "100%",
-          height: "100%",
+          width: 500,
+          height: 500,
           display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#f8fafc",
-          fontFamily: "Gaegu, Huninn",
-          color: "#2b2418",
+          flexDirection: "column",
+          padding: "52px 44px 40px",
+          background: paper,
+          border: `4px solid ${outline(paper)}`,
+          boxShadow: "0 24px 40px -16px rgba(0,0,0,0.35)",
+          transform: "rotate(-2deg)",
         }}
       >
         <div
           style={{
-            width: 500,
-            height: 500,
+            flex: 1,
             display: "flex",
-            flexDirection: "column",
-            padding: "52px 44px 40px",
-            background: paper,
-            border: `4px solid ${outline(paper)}`,
-            boxShadow: "0 24px 40px -16px rgba(0,0,0,0.35)",
-            transform: "rotate(-2deg)",
+            fontSize: 40,
+            lineHeight: 1.4,
+            overflow: "hidden",
+            whiteSpace: "pre-wrap",
           }}
         >
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              fontSize: 40,
-              lineHeight: 1.4,
-              overflow: "hidden",
-              whiteSpace: "pre-wrap",
-            }}
-          >
-            {note?.text ?? "Merry Christmas! 🎄"}
-          </div>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              fontSize: 34,
-              fontWeight: 700,
-            }}
-          >
-            {note?.name ?? ""}
-          </div>
+          {note?.text ?? "Merry Christmas! 🎄"}
         </div>
         <div
           style={{
-            position: "absolute",
-            right: 36,
-            bottom: 24,
-            fontSize: 30,
-            color: "#5b6476",
+            display: "flex",
+            justifyContent: "flex-end",
+            fontSize: 34,
+            fontWeight: 700,
           }}
         >
-          🎄 xmax.zyx.tw
+          {note?.name ?? ""}
         </div>
       </div>
-    ),
+      <div
+        style={{
+          position: "absolute",
+          right: 36,
+          bottom: 24,
+          fontSize: 30,
+          color: "#5b6476",
+        }}
+      >
+        🎄 xmax.zyx.tw
+      </div>
+    </div>,
     {
       ...size,
       fonts: [

@@ -1,17 +1,20 @@
-# Build the Christmas diorama and render a turntable.
+# Build the Christmas diorama in Blender.
 # blender -b --factory-startup --python scene.py -- <mode> <out_dir>
-#   mode: preview (frame 0 and 3 angles, fast) | full (FRAMES frames)
-#         | bake (textures and a GLB for the real-time page)
+#   mode: preview (4 angles rendered, to check the look)
+#         | bake (textures, a GLB and scene.json for the page; see publish.mjs)
+# The Holiday Kit's GLB files come from KIT, by default render/glb/.
 import bpy, os, sys, math, json, random
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = argv[0] if argv else "preview"
-OUT = argv[1] if len(argv) > 1 else r"C:\dev\xmas\out"
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = argv[1] if len(argv) > 1 else os.path.join(HERE, "out")
 os.makedirs(OUT, exist_ok=True)
-D = r"C:\dev\xmas\glb"
-FRAMES = int(os.environ.get("FRAMES", "720"))
+D = os.environ.get("KIT", os.path.join(HERE, "glb"))
+# The unit of the page's turn: one full turn is FRAMES steps.
+FRAMES = int(os.environ.get("FRAMES", "360"))
 RES = 1200
 FIELD_FROM = float(os.environ.get("FIELD_FROM", "7.5"))
 FIELD_TO = float(os.environ.get("FIELD_TO", "16"))
@@ -294,7 +297,7 @@ if MODE == "bake":
     # ground into itself. The GLB carries only geometry and the
     # bake UVs; the page draws it unlit.
     ATLAS = int(os.environ.get("ATLAS", "4096"))
-    sc.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "512"))
+    sc.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "256"))
     sc.render.bake.margin = 8
     bpy.context.view_layer.update()
     # Lamps hang off lantern meshes that the join below removes.
@@ -394,20 +397,11 @@ if MODE == "bake":
     print("DONE")
     sys.exit(0)
 
-if MODE == "preview":
-    for i in (0, 18, 36, 54):
-        root.rotation_euler = (0, 0, -2 * math.pi * i / FRAMES)
-        star.rotation_euler = (0, 0, 2 * math.pi * i / FRAMES)
-        sc.render.filepath = os.path.join(OUT, f"p{i:02d}.png")
-        bpy.ops.render.render(write_still=True)
-else:
-    # START and COUNT render part of the turn, to check a short arc first.
-    start = int(os.environ.get("START", "0"))
-    count = int(os.environ.get("COUNT", str(FRAMES)))
-    for k in range(count):
-        i = (start + k) % FRAMES
-        root.rotation_euler = (0, 0, -2 * math.pi * i / FRAMES)
-        star.rotation_euler = (0, 0, 2 * math.pi * i / FRAMES)
-        sc.render.filepath = os.path.join(OUT, f"f{i:03d}.png")
-        bpy.ops.render.render(write_still=True)
+# preview: four angles a quarter turn apart.
+for k in range(4):
+    a = 2 * math.pi * k / 4
+    root.rotation_euler = (0, 0, -a)
+    star.rotation_euler = (0, 0, a)
+    sc.render.filepath = os.path.join(OUT, f"p{k}.png")
+    bpy.ops.render.render(write_still=True)
 print("DONE")

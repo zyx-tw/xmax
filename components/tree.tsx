@@ -373,11 +373,7 @@ export function Tree({
           </div>
         </div>
 
-        <NoteStrip
-          notes={notes}
-          onOpen={setOpen}
-          onFocus={goTo}
-        />
+        <NoteStrip notes={notes} onOpen={setOpen} onFocus={goTo} />
       </main>
 
       <Write
