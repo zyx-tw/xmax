@@ -121,19 +121,6 @@ body {
   touch-action: pan-y;
 }
 
-/*
- * The rendered field fades by distance, but the far edge reads as a
- * trapezoid with sharp upper corners. A round mask on the ground, joined
- * with a column for the tree and its star, rounds it off.
- */
-.field {
-  mask-image:
-    radial-gradient(ellipse 50% 50% at 50% 58%, #000 68%, transparent 100%),
-    linear-gradient(to right, transparent 36%, #000 42%, #000 58%, transparent 64%);
-  mask-size: 100% 100%, 100% 72%;
-  mask-repeat: no-repeat;
-}
-
 /* A hand points at the star, so people know it can be pressed. */
 .point {
   transform: translateY(-50%);

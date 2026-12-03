@@ -13,6 +13,7 @@ import {
   Scene as ThreeScene,
   SRGBColorSpace,
   Texture,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from "three"
@@ -118,6 +119,7 @@ export async function diorama(
     camera.position.clone().add(yUp([-m[0][2], -m[1][2], -m[2][2]]))
   )
 
+  const size2 = { value: new Vector2(1, 1) }
   const world = new ThreeScene()
   const turn = new Group()
   const starTurn = new Group()
@@ -127,12 +129,27 @@ export async function diorama(
   gltf.scene.traverse((o) => {
     if (!(o instanceof Mesh)) return
     if (o.name === "ground") {
-      o.material = new MeshBasicMaterial({
+      const mat = new MeshBasicMaterial({
         map: ground,
         alphaMap: fadeMap(scene.field ?? [7.5, 16, 18]),
         transparent: true,
         depthWrite: false,
       })
+      // Also fade toward the edge of the picture, so the field never meets
+      // the canvas border. Done in the shader: a CSS mask on a canvas that
+      // redraws every frame costs the compositor a frame in ten.
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uSize = size2
+        shader.fragmentShader = shader.fragmentShader
+          .replace("void main() {", "uniform vec2 uSize;\nvoid main() {")
+          .replace(
+            "#include <alphamap_fragment>",
+            `#include <alphamap_fragment>
+            vec2 q = (gl_FragCoord.xy / uSize - vec2(0.5, 0.44)) / vec2(0.5, 0.46);
+            diffuseColor.a *= 1.0 - smoothstep(0.72, 1.0, length(q));`
+          )
+      }
+      o.material = mat
       o.renderOrder = -1
       turn.add(o.clone())
     } else if (o.name === "star") {
@@ -159,6 +176,7 @@ export async function diorama(
     if (w && w !== size) {
       size = w
       renderer.setSize(w, w, false)
+      renderer.getDrawingBufferSize(size2.value)
     }
     const a = (-2 * Math.PI * pos) / scene.frames
     turn.rotation.y = a
