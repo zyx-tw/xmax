@@ -17,8 +17,9 @@ type Note = {
 
 const PAPER = ["#ffe66d", "#ffb3c7", "#b8f2a0", "#9fd8ff", "#ffc27a", "#d9c2ff"]
 const NAME_KEY = "xmas-name"
-const AUTO_MS = 260
-const IDLE_MS = 4000
+// One full turn every 40 seconds while nobody touches the tree.
+const AUTO_TURN_S = 40
+const IDLE_MS = 3000
 
 function paperOf(name: string) {
   let h = 0
@@ -37,7 +38,8 @@ export function Tree({ scene }: { scene: Scene }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const images = useRef<HTMLImageElement[]>([])
   const [frame, setFrame] = useState(0)
-  const frameRef = useRef(0)
+  const pos = useRef(0)
+  const vel = useRef(0)
   const [ready, setReady] = useState(false)
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState<Note | null>(null)
@@ -50,65 +52,103 @@ export function Tree({ scene }: { scene: Scene }) {
     x: number
     start: number
     moved: boolean
-    v: number
-    t: number
+    lastX: number
+    lastT: number
   } | null>(null)
   const dragged = useRef(false)
+  const paused = writing || listing || open !== null
+  const pausedRef = useRef(paused)
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
 
-  const show = useCallback(
-    (f: number) => {
-      const i = mod(Math.round(f), n)
-      frameRef.current = f
-      setFrame(i)
+  // Load a coarse ring of frames first, then fill in between.
+  useEffect(() => {
+    const order: number[] = []
+    for (let step = 8; step >= 1; step /= 2)
+      for (let i = 0; i < n; i += step) if (!order.includes(i)) order.push(i)
+    images.current = new Array(n)
+    for (const i of order) {
+      const img = new Image()
+      img.decoding = "async"
+      img.src = `/frames/f${String(i).padStart(2, "0")}.webp`
+      if (i === 0) img.onload = () => setReady(true)
+      images.current[i] = img
+    }
+  }, [n])
+
+  // The nearest frame that has loaded, searching outward from i.
+  const loaded = useCallback(
+    (i: number) => {
+      for (let d = 0; d < n; d++) {
+        for (const j of [mod(i - d, n), mod(i + d, n)]) {
+          const img = images.current[j]
+          if (img?.complete && img.naturalWidth) return img
+        }
+      }
+      return null
     },
     [n]
   )
 
-  // Load every frame once; draw the current one on the canvas.
+  // One loop moves the tree and draws it: neighbouring frames cross-fade,
+  // so the turn is smooth between the rendered angles.
   useEffect(() => {
-    let loaded = 0
-    images.current = Array.from({ length: n }, (_, i) => {
-      const img = new Image()
-      img.decoding = "async"
-      img.src = `/frames/f${String(i).padStart(2, "0")}.webp`
-      img.onload = () => {
-        loaded++
-        if (i === 0 || loaded === n) setReady((r) => r || i === 0)
-      }
-      return img
-    })
-  }, [n])
-
-  useEffect(() => {
-    const c = canvas.current
-    const img = images.current[frame]
-    if (!c || !img?.complete || !img.naturalWidth) return
+    if (!ready) return
+    const c = canvas.current!
     const ctx = c.getContext("2d")!
-    ctx.clearRect(0, 0, c.width, c.height)
-    ctx.drawImage(img, 0, 0, c.width, c.height)
-  }, [frame, ready])
-
-  // Slow turn when nobody touches the tree; ease to a note when asked.
-  const paused = writing || listing || open !== null
-  useEffect(() => {
-    let tick = 0
-    const id = setInterval(() => {
-      tick++
-      if (drag.current) return
-      if (target.current !== null) {
-        const cur = frameRef.current
-        const diff = mod(target.current - cur + n / 2, n) - n / 2
-        if (Math.abs(diff) < 0.6) {
-          show(target.current)
-          target.current = null
-        } else show(cur + Math.sign(diff) * Math.max(1, Math.abs(diff) * 0.25))
-        return
+    const auto = n / AUTO_TURN_S
+    let last = performance.now()
+    let drawn = -1
+    let raf = 0
+    const tick = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 0.05)
+      last = now
+      if (!drag.current) {
+        if (target.current !== null) {
+          const diff = mod(target.current - pos.current + n / 2, n) - n / 2
+          if (Math.abs(diff) < 0.02) {
+            pos.current = target.current
+            target.current = null
+            vel.current = 0
+          } else pos.current += diff * Math.min(1, dt * 6)
+        } else {
+          const idle =
+            !pausedRef.current &&
+            performance.now() - lastTouch.current > IDLE_MS
+          const goal = idle ? auto : 0
+          // Inertia after a drag eases back to the idle turn.
+          vel.current += (goal - vel.current) * Math.min(1, dt * 1.5)
+          pos.current += vel.current * dt
+        }
       }
-      if (paused || tick % 4 || Date.now() - lastTouch.current < IDLE_MS) return
-      show(frameRef.current + 1)
-    }, AUTO_MS / 4)
-    return () => clearInterval(id)
-  }, [paused, n, show])
+      const p = mod(pos.current, n)
+      if (Math.abs(p - drawn) > 0.002) {
+        drawn = p
+        const i = Math.floor(p)
+        const f = p - i
+        const a = loaded(i)
+        const b = loaded(mod(i + 1, n))
+        ctx.globalCompositeOperation = "source-over"
+        ctx.globalAlpha = 1
+        ctx.clearRect(0, 0, c.width, c.height)
+        // "lighter" adds the two frames, weighted to sum to one.
+        ctx.globalCompositeOperation = "lighter"
+        if (a) {
+          ctx.globalAlpha = b && b !== a ? 1 - f : 1
+          ctx.drawImage(a, 0, 0, c.width, c.height)
+        }
+        if (b && b !== a && f > 0.001) {
+          ctx.globalAlpha = f
+          ctx.drawImage(b, 0, 0, c.width, c.height)
+        }
+        setFrame(p)
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [ready, n, loaded])
 
   const load = useCallback(async () => {
     const res = await fetch("/api/notes", { cache: "no-store" }).catch(
@@ -138,10 +178,10 @@ export function Tree({ scene }: { scene: Scene }) {
   function onPointerDown(e: React.PointerEvent) {
     drag.current = {
       x: e.clientX,
-      start: frameRef.current,
+      start: pos.current,
       moved: false,
-      v: 0,
-      t: e.timeStamp,
+      lastX: e.clientX,
+      lastT: e.timeStamp,
     }
     dragged.current = false
     target.current = null
@@ -157,30 +197,39 @@ export function Tree({ scene }: { scene: Scene }) {
     }
     if (d.moved) {
       const width = (e.currentTarget as HTMLElement).clientWidth
-      show(d.start - (dx / width) * n * 0.8)
-      lastTouch.current = Date.now()
+      const perPx = (n * 0.8) / width
+      pos.current = d.start - dx * perPx
+      const dtS = (e.timeStamp - d.lastT) / 1000
+      if (dtS > 0) vel.current = (-(e.clientX - d.lastX) * perPx) / dtS
+      d.lastX = e.clientX
+      d.lastT = e.timeStamp
+      lastTouch.current = performance.now()
     }
   }
-  function onPointerUp() {
+  function onPointerUp(e: React.PointerEvent) {
+    const d = drag.current
+    // A pause before letting go means no fling.
+    if (d && e.timeStamp - d.lastT > 80) vel.current = 0
+    vel.current = Math.max(-n, Math.min(n, vel.current))
     drag.current = null
-    lastTouch.current = Date.now()
+    lastTouch.current = performance.now()
   }
 
   function goTo(note: Note) {
-    target.current = mod(Math.round((note.theta + 90) / (360 / n)), n)
-    lastTouch.current = Date.now()
+    target.current = mod((note.theta + 90) / (360 / n), n)
+    lastTouch.current = performance.now()
   }
 
   async function post(name: string, text: string) {
-    const spot = freeSpot(scene, frame, notes)
+    const spot = freeSpot(scene, Math.round(frame), notes)
     const res = await fetch("/api/notes", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name, text, ...spot }),
     }).catch(() => null)
-    if (!res) return "貼不上去，再試一次"
-    if (res.status === 429) return "貼太快了，等幾秒再貼"
-    if (!res.ok) return "貼不上去，再試一次"
+    if (!res) return "Couldn’t post. Try again."
+    if (res.status === 429) return "Too fast. Wait a moment."
+    if (!res.ok) return "Couldn’t post. Try again."
     const { note } = (await res.json()) as { note: Note }
     setNotes((all) => [...all, note])
     setFresh(note.id)
@@ -192,7 +241,7 @@ export function Tree({ scene }: { scene: Scene }) {
     <>
       <div className="snow" aria-hidden="true" />
       <main className="relative flex min-h-svh flex-col items-center justify-center gap-5 pt-6 pb-10">
-        <h1 className="sr-only">聖誕樹</h1>
+        <h1 className="sr-only">Christmas Tree</h1>
         {/* On a phone the view crops into the tree so notes stay big enough to tap. */}
         <div
           className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100svh-9rem))] sm:overflow-visible"
@@ -210,7 +259,7 @@ export function Tree({ scene }: { scene: Scene }) {
                 "absolute inset-0 size-full transition-opacity duration-700",
                 ready ? "opacity-100" : "opacity-0"
               )}
-              aria-label="聖誕樹"
+              aria-label="Christmas tree"
               role="img"
             />
             {ready &&
@@ -222,7 +271,7 @@ export function Tree({ scene }: { scene: Scene }) {
                   <button
                     key={note.id}
                     type="button"
-                    aria-label={`${note.name} 的便利貼`}
+                    aria-label={`Note from ${note.name}`}
                     onClick={() => {
                       if (dragged.current) return
                       setOpen(note)
@@ -263,15 +312,15 @@ export function Tree({ scene }: { scene: Scene }) {
             style={{ "--paper": PAPER[0] } as React.CSSProperties}
           >
             <span className="sticky block px-6 pt-4 pb-5 text-xl font-bold">
-              寫便利貼
+              Write a note
             </span>
           </button>
           <button
             type="button"
             onClick={() => setListing(true)}
-            className="text-lg text-[#fff8ec]/80 underline decoration-[#fff8ec]/30 underline-offset-4 hover:text-[#fff8ec]"
+            className="text-lg text-[var(--ink)]/80 underline decoration-[var(--ink)]/30 underline-offset-4 hover:text-[var(--ink)]"
           >
-            看全部 {notes.length} 張
+            All notes ({notes.length})
           </button>
         </div>
       </main>
@@ -281,17 +330,17 @@ export function Tree({ scene }: { scene: Scene }) {
       <Sheet
         open={open !== null}
         onOpenChange={(o) => !o && setOpen(null)}
-        label={open ? `${open.name} 的便利貼` : "便利貼"}
+        label={open ? `Note from ${open.name}` : "Note"}
       >
         {open && (
           <BigNote color={paperOf(open.name)} tilt={tiltOf(open.id) / 3}>
             <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
               {open.text}
             </p>
-            <p className="mt-4 flex items-baseline justify-between pr-[10%] text-lg">
+            <p className="mt-4 flex items-baseline justify-between text-lg">
               <span className="text-[#3a2a1a]/55">
-                {new Date(open.createdAt).toLocaleDateString("zh-TW", {
-                  month: "long",
+                {new Date(open.createdAt).toLocaleDateString("en-US", {
+                  month: "short",
                   day: "numeric",
                 })}
               </span>
@@ -301,9 +350,9 @@ export function Tree({ scene }: { scene: Scene }) {
         )}
       </Sheet>
 
-      <Sheet open={listing} onOpenChange={setListing} label="全部便利貼" wide>
+      <Sheet open={listing} onOpenChange={setListing} label="All notes" wide>
         {notes.length === 0 ? (
-          <p className="text-center text-xl">樹上還沒有便利貼</p>
+          <p className="text-center text-xl">No notes yet</p>
         ) : (
           <ul className="grid max-h-[80svh] grid-cols-2 gap-5 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4">
             {[...notes].reverse().map((note) => (
@@ -327,7 +376,7 @@ export function Tree({ scene }: { scene: Scene }) {
                     <span className="line-clamp-4 flex-1 text-base leading-snug break-words">
                       {note.text}
                     </span>
-                    <span className="truncate pr-[14%] text-right text-sm font-bold">
+                    <span className="truncate text-right text-sm font-bold">
                       {note.name}
                     </span>
                   </span>
@@ -358,7 +407,7 @@ function Sheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[200] bg-[#0b1430]/70 backdrop-blur-sm transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Backdrop className="fixed inset-0 z-[200] bg-[var(--backdrop)] backdrop-blur-sm transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup
           aria-label={label}
           className={cn(
@@ -368,8 +417,8 @@ function Sheet({
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
           {children}
-          <Dialog.Close className="absolute -top-12 right-0 px-2 py-1 text-lg text-[#fff8ec]/80 hover:text-[#fff8ec]">
-            關閉
+          <Dialog.Close className="absolute -top-12 right-0 px-2 py-1 text-lg text-[var(--ink)]/80 hover:text-[var(--ink)]">
+            Close
           </Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -436,11 +485,11 @@ function Write({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} label="寫便利貼">
+    <Sheet open={open} onOpenChange={onOpenChange} label="Write a note">
       <form onSubmit={submit}>
         <BigNote color={paperOf(name.trim() || "?")} tilt={-1.5}>
           <label htmlFor="text" className="sr-only">
-            內容
+            Message
           </label>
           <textarea
             id="text"
@@ -450,11 +499,11 @@ function Write({
             autoFocus
             onChange={(e) => setText(e.target.value)}
             className="min-h-0 w-full flex-1 resize-none bg-transparent text-2xl leading-relaxed outline-none placeholder:text-[#3a2a1a]/35"
-            placeholder="想說的話"
+            placeholder="Your message"
           />
-          <div className="mt-4 flex items-baseline justify-end gap-2 pr-[10%] text-lg">
+          <div className="mt-4 flex items-baseline justify-end gap-2 text-lg">
             <label htmlFor="name" className="text-[#3a2a1a]/55">
-              署名
+              From
             </label>
             <input
               id="name"
@@ -467,13 +516,13 @@ function Write({
           </div>
         </BigNote>
         <div className="mt-6 flex items-center justify-center gap-4">
-          {error && <p className="text-lg text-[#ffb3c7]">{error}</p>}
+          {error && <p className="text-lg text-[var(--error)]">{error}</p>}
           <button
             type="submit"
             disabled={busy || !name.trim() || !text.trim()}
             className="rounded-full bg-[#c8102e] px-7 py-2.5 text-xl font-bold text-white shadow-lg transition hover:bg-[#e01e3c] active:scale-95 disabled:opacity-40"
           >
-            貼上
+            Stick it
           </button>
         </div>
       </form>
