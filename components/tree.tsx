@@ -59,7 +59,13 @@ export function Tree({ scene }: { scene: Scene }) {
   const [fresh, setFresh] = useState<number | null>(null)
   const lastTouch = useRef(0)
   const target = useRef<number | null>(null)
-  const drag = useRef<{ x: number; start: number; moved: boolean; v: number; t: number } | null>(null)
+  const drag = useRef<{
+    x: number
+    start: number
+    moved: boolean
+    v: number
+    t: number
+  } | null>(null)
   const dragged = useRef(false)
 
   const show = useCallback(
@@ -118,24 +124,38 @@ export function Tree({ scene }: { scene: Scene }) {
   }, [paused, n, show])
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/notes", { cache: "no-store" }).catch(() => null)
+    const res = await fetch("/api/notes", { cache: "no-store" }).catch(
+      () => null
+    )
     if (res?.ok) setNotes((await res.json()).notes)
   }, [])
 
   useEffect(() => {
-    load()
+    const first = setTimeout(load, 0)
     const id = setInterval(load, 20000)
-    return () => clearInterval(id)
+    return () => {
+      clearTimeout(first)
+      clearInterval(id)
+    }
   }, [load])
 
   const placed = useMemo(
     () =>
-      notes.map((note) => ({ note, p: project(scene, note.theta, note.h, frame) })),
+      notes.map((note) => ({
+        note,
+        p: project(scene, note.theta, note.h, frame),
+      })),
     [notes, scene, frame]
   )
 
   function onPointerDown(e: React.PointerEvent) {
-    drag.current = { x: e.clientX, start: frameRef.current, moved: false, v: 0, t: e.timeStamp }
+    drag.current = {
+      x: e.clientX,
+      start: frameRef.current,
+      moved: false,
+      v: 0,
+      t: e.timeStamp,
+    }
     dragged.current = false
     target.current = null
   }
@@ -186,7 +206,11 @@ export function Tree({ scene }: { scene: Scene }) {
       <TopCorners
         fade
         nav={
-          <button type="button" className={cornerLink} onClick={() => setListing(true)}>
+          <button
+            type="button"
+            className={cornerLink}
+            onClick={() => setListing(true)}
+          >
             全部 {notes.length}
           </button>
         }
@@ -201,54 +225,55 @@ export function Tree({ scene }: { scene: Scene }) {
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-        <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:w-full">
-          <canvas
-            ref={canvas}
-            width={scene.res}
-            height={scene.res}
-            className={cn(
-              "absolute inset-0 size-full transition-opacity duration-500",
-              ready ? "opacity-100" : "opacity-0"
-            )}
-            aria-label="聖誕樹"
-            role="img"
-          />
-          {ready &&
-            placed.map(({ note, p }) => {
-              const vis = Math.min(Math.max((p.facing - 0.08) / 0.3, 0), 1)
-              if (vis <= 0) return null
-              const scale = (22 / p.depth) * (0.55 + 0.45 * p.facing)
-              return (
-                <button
-                  key={note.id}
-                  type="button"
-                  aria-label={`${note.name} 的便利貼`}
-                  onClick={() => {
-                    if (dragged.current) return
-                    setOpen(note)
-                  }}
-                  className={cn(
-                    "absolute -translate-x-1/2 -translate-y-1/2 p-2 outline-offset-0",
-                    note.id === fresh && "motion-safe:animate-in motion-safe:zoom-in-150 motion-safe:fade-in motion-safe:duration-500"
-                  )}
-                  style={{
-                    left: `${p.x * 100}%`,
-                    top: `${p.y * 100}%`,
-                    zIndex: Math.round(p.facing * 100),
-                    opacity: vis,
-                  }}
-                >
-                  <span
-                    className="block size-[3.4cqw] min-h-3.5 min-w-3.5 shadow-[0_2px_3px_rgb(0_0_0/0.25)]"
-                    style={{
-                      background: paperOf(note.name),
-                      transform: `scale(${scale}) scaleX(${0.4 + 0.6 * p.facing}) rotate(${tiltOf(note.id)}deg)`,
+          <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:w-full">
+            <canvas
+              ref={canvas}
+              width={scene.res}
+              height={scene.res}
+              className={cn(
+                "absolute inset-0 size-full transition-opacity duration-500",
+                ready ? "opacity-100" : "opacity-0"
+              )}
+              aria-label="聖誕樹"
+              role="img"
+            />
+            {ready &&
+              placed.map(({ note, p }) => {
+                const vis = Math.min(Math.max((p.facing - 0.08) / 0.3, 0), 1)
+                if (vis <= 0) return null
+                const scale = (22 / p.depth) * (0.55 + 0.45 * p.facing)
+                return (
+                  <button
+                    key={note.id}
+                    type="button"
+                    aria-label={`${note.name} 的便利貼`}
+                    onClick={() => {
+                      if (dragged.current) return
+                      setOpen(note)
                     }}
-                  />
-                </button>
-              )
-            })}
-        </div>
+                    className={cn(
+                      "absolute -translate-x-1/2 -translate-y-1/2 p-2 outline-offset-0",
+                      note.id === fresh &&
+                        "motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:zoom-in-150"
+                    )}
+                    style={{
+                      left: `${p.x * 100}%`,
+                      top: `${p.y * 100}%`,
+                      zIndex: Math.round(p.facing * 100),
+                      opacity: vis,
+                    }}
+                  >
+                    <span
+                      className="block size-[3.4cqw] min-h-3.5 min-w-3.5 shadow-[0_2px_3px_rgb(0_0_0/0.25)]"
+                      style={{
+                        background: paperOf(note.name),
+                        transform: `scale(${scale}) scaleX(${0.4 + 0.6 * p.facing}) rotate(${tiltOf(note.id)}deg)`,
+                      }}
+                    />
+                  </button>
+                )
+              })}
+          </div>
         </div>
         <Button onClick={() => setWriting(true)}>寫便利貼</Button>
       </main>
@@ -262,7 +287,12 @@ export function Tree({ scene }: { scene: Scene }) {
             <>
               <DialogHeader>
                 <DialogTitle>{open.name}</DialogTitle>
-                <DialogDescription>{new Date(open.createdAt).toLocaleString("zh-TW", { dateStyle: "medium", timeStyle: "short" })}</DialogDescription>
+                <DialogDescription>
+                  {new Date(open.createdAt).toLocaleString("zh-TW", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </DialogDescription>
               </DialogHeader>
               <p
                 className="p-5 text-body break-words whitespace-pre-wrap text-neutral-900"
@@ -295,9 +325,14 @@ export function Tree({ scene }: { scene: Scene }) {
                       setTimeout(() => setOpen(note), 700)
                     }}
                   >
-                    <span className="mt-1.5 size-3 shrink-0" style={{ background: paperOf(note.name) }} />
+                    <span
+                      className="mt-1.5 size-3 shrink-0"
+                      style={{ background: paperOf(note.name) }}
+                    />
                     <span className="min-w-0">
-                      <span className="block text-muted-foreground">{note.name}</span>
+                      <span className="block text-muted-foreground">
+                        {note.name}
+                      </span>
                       <span className="block truncate">{note.text}</span>
                     </span>
                   </button>
@@ -320,22 +355,19 @@ function Write({
   onOpenChange: (open: boolean) => void
   onPost: (name: string, text: string) => Promise<string | null>
 }) {
-  const [name, setName] = useState("")
+  // The dialog body only mounts on the client, so reading storage here is safe.
+  const [name, setName] = useState(() =>
+    typeof window === "undefined" ? "" : (localStorage.getItem(NAME_KEY) ?? "")
+  )
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      setName(localStorage.getItem(NAME_KEY) ?? "")
-      setError(null)
-    }
-  }, [open])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim() || !text.trim()) return
     setBusy(true)
+    setError(null)
     localStorage.setItem(NAME_KEY, name.trim())
     const err = await onPost(name.trim(), text.trim())
     setBusy(false)
@@ -353,16 +385,33 @@ function Write({
         <form id="write" onSubmit={submit} className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <Label htmlFor="name">暱稱</Label>
-            <Input id="name" value={name} maxLength={20} required onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="name"
+              value={name}
+              maxLength={20}
+              required
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="text">內容</Label>
-            <Textarea id="text" value={text} maxLength={140} rows={4} required onChange={(e) => setText(e.target.value)} />
+            <Textarea
+              id="text"
+              value={text}
+              maxLength={140}
+              rows={4}
+              required
+              onChange={(e) => setText(e.target.value)}
+            />
           </div>
           {error && <p className="text-destructive">{error}</p>}
         </form>
         <DialogFooter>
-          <Button type="submit" form="write" disabled={busy || !name.trim() || !text.trim()}>
+          <Button
+            type="submit"
+            form="write"
+            disabled={busy || !name.trim() || !text.trim()}
+          >
             貼上
           </Button>
         </DialogFooter>
