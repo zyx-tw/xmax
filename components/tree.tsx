@@ -612,10 +612,10 @@ const NoteStrip = memo(function NoteStrip({
             }
           >
             <span className="sticky flex aspect-square flex-col p-2.5 text-left">
-              <span className="line-clamp-4 flex-1 text-sm leading-snug break-words">
+              <span className="line-clamp-4 flex-1 text-base leading-snug break-words">
                 {note.text}
               </span>
-              <span className="truncate text-right text-xs font-bold">
+              <span className="truncate text-right text-sm font-bold">
                 {note.name}
               </span>
             </span>

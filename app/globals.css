@@ -2,7 +2,7 @@
 
 @theme {
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang TC",
+    "Gaegu", "Huninn", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang TC",
     "Noto Sans TC", "Microsoft JhengHei", sans-serif;
 }
 
