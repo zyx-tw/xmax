@@ -4,7 +4,7 @@ A Christmas tree at xmax.zyx.tw where anyone writes a sticky note, signs it with
 
 ## Features
 
-- A low-poly snow field with the tree, a toy train, heaps of presents, a snowman and a reindeer, pre-rendered as a 120-frame turntable, so it runs on any phone
+- A low-poly snow field with the tree, a toy train, heaps of presents, a snowman and a reindeer, pre-rendered as a 720-frame turntable video, so it turns smoothly on any phone
 - The field fades out toward the edge of the picture, into a page that follows the system light or dark theme
 - Notes placed on the tree surface: each keeps an angle and a height, and the page projects it onto the frame shown
 - A nickname remembered in the browser, no sign-in
@@ -29,7 +29,13 @@ Notes go to `data/xmas.db` (`DATA_DIR` moves it).
 blender -b --factory-startup --python render/scene.py -- full <out>
 ```
 
-It writes `f00.png` to `f119.png` and `scene.json` (camera and the tree's radius at each angle and height). Convert the frames to AVIF (quality 50; WebP bands the soft alpha of the fading field) into `public/frames/` and copy `scene.json` to `public/`.
+It writes `f000.png` to `f719.png` and `scene.json` (camera and the tree's radius at each angle and height). `START` and `COUNT` render part of the turn, to check a short arc first. Then turn the frames into the video and the poster, and copy `scene.json` to `public/`:
+
+```sh
+render/encode.sh <frames> public
+```
+
+The video is opaque H.264 with the color on top and the alpha below; `lib/turntable.ts` joins them in WebGL, so the field fades into either theme. The tree turns on its own by playing the video, and a drag pauses it and seeks.
 
 ## Deploy
 

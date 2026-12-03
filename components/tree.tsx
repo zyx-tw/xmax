@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { freeSpot, project, type Scene } from "../lib/scene"
+import { turntable } from "../lib/turntable"
 import { cn } from "../lib/utils"
 
 type Note = {
@@ -17,8 +18,9 @@ type Note = {
 
 const PAPER = ["#ffe66d", "#ffb3c7", "#b8f2a0", "#9fd8ff", "#ffc27a", "#d9c2ff"]
 const NAME_KEY = "xmas-name"
-// One full turn every 40 seconds while nobody touches the tree.
-const AUTO_TURN_S = 40
+// One full turn every 30 seconds while nobody touches the tree: the video
+// plays at its own speed.
+const AUTO_TURN_S = 30
 const IDLE_MS = 3000
 
 const mod = (a: number, n: number) => ((a % n) + n) % n
@@ -35,11 +37,12 @@ function tiltOf(id: number) {
 export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   const n = scene.frames
   const canvas = useRef<HTMLCanvasElement>(null)
-  const images = useRef<HTMLImageElement[]>([])
+  const video = useRef<HTMLVideoElement>(null)
   const [frame, setFrame] = useState(0)
   const pos = useRef(0)
   const vel = useRef(0)
   const [ready, setReady] = useState(false)
+  const [live, setLive] = useState(false)
   const [notes, setNotes] = useState<Note[]>(initial)
   const [open, setOpen] = useState<Note | null>(null)
   const [writing, setWriting] = useState(false)
@@ -59,49 +62,82 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   useEffect(() => {
     pausedRef.current = paused
   }, [paused])
+  // The angle of the frame on screen, in frames. Notes follow this, not
+  // pos, so they stay on the tree while the video catches up.
+  const shown = useRef(0)
 
-  // Load a coarse ring of frames first, then fill in between.
+  // Every frame the video presents is drawn, whether it plays or seeks.
   useEffect(() => {
-    const order: number[] = []
-    for (let step = 8; step >= 1; step /= 2)
-      for (let i = 0; i < n; i += step) if (!order.includes(i)) order.push(i)
-    images.current = new Array(n)
-    for (const i of order) {
-      const img = new Image()
-      img.decoding = "async"
-      img.src = `/frames/f${String(i).padStart(2, "0")}.avif`
-      if (i === 0) img.onload = () => setReady(true)
-      images.current[i] = img
+    const v = video.current!
+    const draw = turntable(canvas.current!)
+    // Without WebGL the first frame stays as a still picture.
+    if (!draw) return void setTimeout(() => setReady(true), 0)
+    let id = 0
+    const paint = (t: number) => {
+      if (!v.duration) return
+      draw(v)
+      shown.current = mod((t / v.duration) * n, n)
+      setFrame(shown.current)
+      setReady(true)
+      setLive(true)
+    }
+    const onFrame = (_: number, meta: VideoFrameCallbackMetadata) => {
+      paint(meta.mediaTime)
+      id = v.requestVideoFrameCallback(onFrame)
+    }
+    id = v.requestVideoFrameCallback(onFrame)
+    const onSeeked = () => paint(v.currentTime)
+    v.addEventListener("seeked", onSeeked)
+    if (v.readyState >= 2) onSeeked()
+    else v.addEventListener("loadeddata", onSeeked, { once: true })
+    return () => {
+      v.cancelVideoFrameCallback(id)
+      v.removeEventListener("seeked", onSeeked)
     }
   }, [n])
 
-  // The nearest frame that has loaded, searching outward from i.
-  const loaded = useCallback(
-    (i: number) => {
-      for (let d = 0; d < n; d++) {
-        for (const j of [mod(i - d, n), mod(i + d, n)]) {
-          const img = images.current[j]
-          if (img?.complete && img.naturalWidth) return img
-        }
-      }
-      return null
-    },
-    [n]
-  )
-
-  // One loop moves the tree and draws it: neighbouring frames cross-fade,
-  // so the turn is smooth between the rendered angles.
+  // One loop moves the tree. Turning on its own, the video simply plays.
+  // A drag, a fling or a turn to a note pauses it and seeks instead.
   useEffect(() => {
-    if (!ready) return
-    const c = canvas.current!
-    const ctx = c.getContext("2d")!
+    const v = video.current!
     const auto = n / AUTO_TURN_S
+    let playing = false
+    let canPlay = true
     let last = performance.now()
-    let drawn = -1
     let raf = 0
+    const timeOf = (p: number) =>
+      Math.min((mod(p, n) / n) * v.duration, v.duration - 0.001)
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05)
       last = now
+      raf = requestAnimationFrame(tick)
+      if (!v.duration) return
+      const idle =
+        !drag.current &&
+        target.current === null &&
+        !pausedRef.current &&
+        performance.now() - lastTouch.current > IDLE_MS
+      if (canPlay && idle && Math.abs(vel.current - auto) < auto * 0.25) {
+        if (!playing) {
+          playing = true
+          v.playbackRate = v.duration / AUTO_TURN_S
+          if (Math.abs(v.currentTime - timeOf(pos.current)) > 0.05)
+            v.currentTime = timeOf(pos.current)
+          v.play().catch(() => {
+            // Autoplay is off, as in Low Power Mode: turn by seeking.
+            canPlay = false
+            playing = false
+          })
+        }
+        pos.current = shown.current
+        vel.current = auto
+        return
+      }
+      if (playing) {
+        playing = false
+        v.pause()
+        pos.current = shown.current
+      }
       if (!drag.current) {
         if (target.current !== null) {
           const diff = mod(target.current - pos.current + n / 2, n) - n / 2
@@ -111,42 +147,20 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
             vel.current = 0
           } else pos.current += diff * Math.min(1, dt * 6)
         } else {
-          const idle =
-            !pausedRef.current &&
-            performance.now() - lastTouch.current > IDLE_MS
           const goal = idle ? auto : 0
           // Inertia after a drag eases back to the idle turn.
           vel.current += (goal - vel.current) * Math.min(1, dt * 1.5)
           pos.current += vel.current * dt
         }
       }
-      const p = mod(pos.current, n)
-      if (Math.abs(p - drawn) > 0.002) {
-        drawn = p
-        const i = Math.floor(p)
-        const f = p - i
-        const a = loaded(i)
-        const b = loaded(mod(i + 1, n))
-        ctx.globalCompositeOperation = "source-over"
-        ctx.globalAlpha = 1
-        ctx.clearRect(0, 0, c.width, c.height)
-        // "lighter" adds the two frames, weighted to sum to one.
-        ctx.globalCompositeOperation = "lighter"
-        if (a) {
-          ctx.globalAlpha = b && b !== a ? 1 - f : 1
-          ctx.drawImage(a, 0, 0, c.width, c.height)
-        }
-        if (b && b !== a && f > 0.001) {
-          ctx.globalAlpha = f
-          ctx.drawImage(b, 0, 0, c.width, c.height)
-        }
-        setFrame(p)
-      }
-      raf = requestAnimationFrame(tick)
+      // One seek at a time; the next starts when this one lands.
+      const t = timeOf(pos.current)
+      if (!v.seeking && Math.abs(t - v.currentTime) > 0.5 / 24)
+        v.currentTime = t
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [ready, n, loaded])
+  }, [n])
 
   const load = useCallback(async () => {
     const res = await fetch("/api/notes", { cache: "no-store" }).catch(
@@ -245,13 +259,32 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
           onPointerCancel={onPointerUp}
         >
           <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:top-[-4%] sm:w-[128%]">
+            {/* The first frame, shown until the video draws. */}
+            {!live && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src="/poster.avif"
+                alt=""
+                className="field absolute inset-0 size-full"
+              />
+            )}
+            <video
+              ref={video}
+              src="/tree.mp4"
+              muted
+              playsInline
+              loop
+              preload="auto"
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 size-px opacity-0"
+            />
             <canvas
               ref={canvas}
               width={scene.res}
               height={scene.res}
               className={cn(
-                "field absolute inset-0 size-full transition-opacity duration-700",
-                ready ? "opacity-100" : "opacity-0"
+                "field absolute inset-0 size-full",
+                !live && "opacity-0"
               )}
               aria-label="Christmas tree"
               role="img"
