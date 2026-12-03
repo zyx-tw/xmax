@@ -12,6 +12,8 @@ os.makedirs(OUT, exist_ok=True)
 D = r"C:\dev\xmas\glb"
 FRAMES = int(os.environ.get("FRAMES", "120"))
 RES = 1200
+FIELD_FROM = float(os.environ.get("FIELD_FROM", "7.5"))
+FIELD_TO = float(os.environ.get("FIELD_TO", "16"))
 random.seed(7)
 
 for o in list(bpy.data.objects):
@@ -47,20 +49,52 @@ def mat(name, color, rough=0.9, emit=None):
     return m
 
 
-# Island: snow top, earth sides
-R_ISLAND = 7.2
-bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=R_ISLAND, depth=0.25, location=(0, 0, -0.125))
-snow = bpy.context.object
-snow.parent = root
-snow.data.materials.append(mat("snow", (0.86, 0.9, 0.97), 0.8))
-bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=R_ISLAND * 0.86, radius2=R_ISLAND - 0.03, depth=1.3, location=(0, 0, -0.88))
-earth = bpy.context.object
-earth.parent = root
-earth.data.materials.append(mat("earth", (0.55, 0.34, 0.2), 1.0))
-for o in (snow,):
-    bev = o.modifiers.new("bev", "BEVEL")
-    bev.width = 0.06
-    bev.segments = 2
+# Ground: a wide field of snow that fades out with distance from the tree,
+# and again toward the edge of the picture, so no border ever shows.
+# Distance from the axis does not change as the field turns.
+bpy.ops.mesh.primitive_circle_add(vertices=96, radius=60, fill_type="NGON", location=(0, 0, 0))
+ground = bpy.context.object
+ground.parent = root
+gm = mat("snow", (0.86, 0.9, 0.97), 0.8)
+nt = gm.node_tree
+out = nt.nodes["Material Output"]
+bsdf = nt.nodes["Principled BSDF"]
+tc = nt.nodes.new("ShaderNodeTexCoord")
+
+
+def fade(vec, center, scale, lo, hi):
+    sub = nt.nodes.new("ShaderNodeVectorMath")
+    sub.operation = "SUBTRACT"
+    sub.inputs[1].default_value = center
+    mul = nt.nodes.new("ShaderNodeVectorMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = scale
+    ln = nt.nodes.new("ShaderNodeVectorMath")
+    ln.operation = "LENGTH"
+    rng = nt.nodes.new("ShaderNodeMapRange")
+    rng.interpolation_type = "SMOOTHERSTEP"
+    rng.inputs["From Min"].default_value = lo
+    rng.inputs["From Max"].default_value = hi
+    nt.links.new(vec, sub.inputs[0])
+    nt.links.new(sub.outputs[0], mul.inputs[0])
+    nt.links.new(mul.outputs[0], ln.inputs[0])
+    nt.links.new(ln.outputs["Value"], rng.inputs["Value"])
+    return rng.outputs["Result"]
+
+
+world_fade = fade(tc.outputs["Object"], (0, 0, 0), (1, 1, 0), FIELD_FROM, FIELD_TO)
+edge_fade = fade(tc.outputs["Window"], (0.5, 0.5, 0), (1, 1, 0), 0.36, 0.5)
+mx = nt.nodes.new("ShaderNodeMath")
+mx.operation = "MAXIMUM"
+nt.links.new(world_fade, mx.inputs[0])
+nt.links.new(edge_fade, mx.inputs[1])
+tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+mix = nt.nodes.new("ShaderNodeMixShader")
+nt.links.new(mx.outputs[0], mix.inputs["Fac"])
+nt.links.new(bsdf.outputs[0], mix.inputs[1])
+nt.links.new(tr.outputs[0], mix.inputs[2])
+nt.links.new(mix.outputs[0], out.inputs["Surface"])
+ground.data.materials.append(gm)
 
 # The tree
 TREE_S = 3.5
@@ -85,6 +119,13 @@ bpy.ops.mesh.separate(type="SELECTED")
 bpy.ops.object.mode_set(mode="OBJECT")
 star = [o for o in bpy.context.selected_objects if o != tree][0]
 
+# A thick outline on the star says it can be pressed.
+star_col = bpy.data.collections.new("Star")
+bpy.context.scene.collection.children.link(star_col)
+for c in star.users_collection:
+    c.objects.unlink(star)
+star_col.objects.link(star)
+
 # Train track loop and train
 R_TRACK = 3.45
 n_rail = 42
@@ -97,12 +138,16 @@ for c in cars:
     place(c, (R_TRACK * math.cos(a), R_TRACK * math.sin(a), 0.015), a + math.pi / 2, 1.0)
     a -= 0.27
 
-# Presents under the tree
+# Presents: a heap under the tree, and more scattered across the field.
 presents = ["present-a-cube", "present-b-cube", "present-a-rectangle", "present-b-round", "present-a-round", "present-b-rectangle"]
-for i, p in enumerate(presents * 2):
-    a = 2 * math.pi * i / 12 + random.uniform(-0.15, 0.15)
-    r = random.uniform(2.35, 2.85)
-    place(p, (r * math.cos(a), r * math.sin(a), 0), random.uniform(0, 6.28), random.uniform(0.9, 1.25))
+for i in range(16):
+    a = 2 * math.pi * i / 16 + random.uniform(-0.12, 0.12)
+    r = random.uniform(2.3, 2.8)
+    place(presents[i % 6], (r * math.cos(a), r * math.sin(a), 0), random.uniform(0, 6.28), random.uniform(1.3, 1.8))
+for i in range(14):
+    a = 2 * math.pi * (i + 0.5) / 14 + random.uniform(-0.1, 0.1)
+    r = random.uniform(4.0, 4.4)
+    place(presents[(i + 3) % 6], (r * math.cos(a), r * math.sin(a), 0), random.uniform(0, 6.28), random.uniform(1.5, 2.2))
 
 # Outer ring props: (model, angle deg, radius, scale, facing offset)
 ring = [
@@ -181,6 +226,29 @@ sc.render.resolution_x = RES
 sc.render.resolution_y = RES
 sc.render.image_settings.file_format = "PNG"
 sc.render.image_settings.color_mode = "RGBA"
+sc.render.use_freestyle = True
+sc.render.line_thickness_mode = "ABSOLUTE"
+sc.render.line_thickness = 1.0
+fs = bpy.context.view_layer.freestyle_settings
+fs.crease_angle = math.radians(120)
+for ls in list(fs.linesets):
+    fs.linesets.remove(ls)
+ls = fs.linesets.new("star")
+ls.select_by_collection = True
+ls.collection = star_col
+ls.select_by_visibility = True
+ls.visibility = "VISIBLE"
+ls.select_by_edge_types = True
+ls.select_silhouette = True
+ls.select_border = True
+ls.select_crease = False
+ls.select_external_contour = True
+lst = ls.linestyle
+lst.color = (0.16, 0.1, 0.05)
+lst.thickness = float(os.environ.get("STAR_LINE", "9"))
+lst.thickness_position = "CENTER"
+lst.chaining = "PLAIN"
+lst.caps = "ROUND"
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
 
@@ -201,7 +269,14 @@ for h in hs:
         hit, loc, nrm, idx, obj, mw = sc.ray_cast(depsgraph, origin, -d, distance=4.0)
         row.append(round((loc - Vector((0, 0, z))).length, 3) if hit and obj == tree else None)
     radius.append(row)
+# Where the star sits in the picture, as fractions of the image, for its button.
+bpy.context.view_layer.update()
+pts = [world_to_camera_view(sc, cam, star.matrix_world @ Vector(c)) for c in star.bound_box]
+xs = [p.x for p in pts]
+ys = [1 - p.y for p in pts]
+star_box = [min(xs), min(ys), max(xs), max(ys)]
 cam_info = {
+    "star": [round(v, 4) for v in star_box],
     "res": RES, "frames": FRAMES, "lens": cam_d.lens, "sensor": cam_d.sensor_width,
     "location": list(cam.location), "matrix": [list(r) for r in cam.matrix_world],
     "treeHeight": H, "thetas": thetas, "hs": hs, "radius": radius,

@@ -13,6 +13,8 @@ export type Scene = {
   thetas: number[]
   hs: number[]
   radius: (number | null)[][]
+  // The star's box in the picture: [left, top, right, bottom] as fractions.
+  star?: number[]
 }
 
 export type Projected = {
