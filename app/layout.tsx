@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next"
 
+// Gaegu writes the Latin letters by hand; jf open-huninn (Huninn) writes
+// the Chinese in a soft round hand. Gaegu loads only its Latin subset, so
+// Chinese punctuation falls through to Huninn. Huninn comes in small
+// slices, and the browser fetches only the ones a page uses.
+import "@fontsource/gaegu/latin-400.css"
+import "@fontsource/gaegu/latin-700.css"
+import "@fontsource/huninn/400.css"
 import "./globals.css"
 
 export const metadata: Metadata = {
