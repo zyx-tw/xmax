@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { freeSpot, project, type Scene } from "../lib/scene"
-import { turntable } from "../lib/turntable"
+import { diorama } from "../lib/diorama"
 import { cn } from "../lib/utils"
 
 type Note = {
@@ -18,8 +18,7 @@ type Note = {
 
 const PAPER = ["#ffe66d", "#ffb3c7", "#b8f2a0", "#9fd8ff", "#ffc27a", "#d9c2ff"]
 const NAME_KEY = "xmas-name"
-// One full turn every 30 seconds while nobody touches the tree: the video
-// plays at its own speed.
+// One full turn every 30 seconds while nobody touches the tree.
 const AUTO_TURN_S = 30
 const IDLE_MS = 3000
 
@@ -37,12 +36,10 @@ function tiltOf(id: number) {
 export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   const n = scene.frames
   const canvas = useRef<HTMLCanvasElement>(null)
-  const video = useRef<HTMLVideoElement>(null)
   const [frame, setFrame] = useState(0)
   const pos = useRef(0)
   const vel = useRef(0)
   const [ready, setReady] = useState(false)
-  const [live, setLive] = useState(false)
   const [notes, setNotes] = useState<Note[]>(initial)
   const [open, setOpen] = useState<Note | null>(null)
   const [writing, setWriting] = useState(false)
@@ -62,105 +59,57 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   useEffect(() => {
     pausedRef.current = paused
   }, [paused])
-  // The angle of the frame on screen, in frames. Notes follow this, not
-  // pos, so they stay on the tree while the video catches up.
-  const shown = useRef(0)
+  const [progress, setProgress] = useState(0)
+  const [failed, setFailed] = useState(false)
 
-  // Every frame the video presents is drawn, whether it plays or seeks.
+  // Load the diorama, then one loop moves the tree and draws it.
   useEffect(() => {
-    const v = video.current!
-    const draw = turntable(canvas.current!)
-    // Without WebGL the first frame stays as a still picture.
-    if (!draw) return void setTimeout(() => setReady(true), 0)
-    let id = 0
-    const paint = (t: number) => {
-      if (!v.duration) return
-      draw(v)
-      shown.current = mod((t / v.duration) * n, n)
-      setFrame(shown.current)
-      setReady(true)
-      setLive(true)
-    }
-    const onFrame = (_: number, meta: VideoFrameCallbackMetadata) => {
-      paint(meta.mediaTime)
-      id = v.requestVideoFrameCallback(onFrame)
-    }
-    id = v.requestVideoFrameCallback(onFrame)
-    const onSeeked = () => paint(v.currentTime)
-    v.addEventListener("seeked", onSeeked)
-    if (v.readyState >= 2) onSeeked()
-    else v.addEventListener("loadeddata", onSeeked, { once: true })
-    return () => {
-      v.cancelVideoFrameCallback(id)
-      v.removeEventListener("seeked", onSeeked)
-    }
-  }, [n])
-
-  // One loop moves the tree. Turning on its own, the video simply plays.
-  // A drag, a fling or a turn to a note pauses it and seeks instead.
-  useEffect(() => {
-    const v = video.current!
-    const auto = n / AUTO_TURN_S
-    let playing = false
-    let canPlay = true
-    let last = performance.now()
     let raf = 0
-    const timeOf = (p: number) =>
-      Math.min((mod(p, n) / n) * v.duration, v.duration - 0.001)
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.05)
-      last = now
-      raf = requestAnimationFrame(tick)
-      if (!v.duration) return
-      const idle =
-        !drag.current &&
-        target.current === null &&
-        !pausedRef.current &&
-        performance.now() - lastTouch.current > IDLE_MS
-      if (canPlay && idle && Math.abs(vel.current - auto) < auto * 0.25) {
-        if (!playing) {
-          playing = true
-          v.playbackRate = v.duration / AUTO_TURN_S
-          if (Math.abs(v.currentTime - timeOf(pos.current)) > 0.05)
-            v.currentTime = timeOf(pos.current)
-          v.play().catch(() => {
-            // Autoplay is off, as in Low Power Mode: turn by seeking.
-            canPlay = false
-            playing = false
-          })
+    let stop = false
+    const auto = n / AUTO_TURN_S
+    diorama(canvas.current!, scene, setProgress)
+      .then((draw) => {
+        if (stop) return
+        setReady(true)
+        let last = performance.now()
+        let drawn = -1
+        const tick = (now: number) => {
+          const dt = Math.min((now - last) / 1000, 0.05)
+          last = now
+          if (!drag.current) {
+            if (target.current !== null) {
+              const diff = mod(target.current - pos.current + n / 2, n) - n / 2
+              if (Math.abs(diff) < 0.02) {
+                pos.current = target.current
+                target.current = null
+                vel.current = 0
+              } else pos.current += diff * Math.min(1, dt * 6)
+            } else {
+              const idle =
+                !pausedRef.current &&
+                performance.now() - lastTouch.current > IDLE_MS
+              const goal = idle ? auto : 0
+              // Inertia after a drag eases back to the idle turn.
+              vel.current += (goal - vel.current) * Math.min(1, dt * 1.5)
+              pos.current += vel.current * dt
+            }
+          }
+          const p = mod(pos.current, n)
+          if (Math.abs(p - drawn) > 0.0005) {
+            drawn = p
+            draw(p)
+            setFrame(p)
+          }
+          raf = requestAnimationFrame(tick)
         }
-        pos.current = shown.current
-        vel.current = auto
-        return
-      }
-      if (playing) {
-        playing = false
-        v.pause()
-        pos.current = shown.current
-      }
-      if (!drag.current) {
-        if (target.current !== null) {
-          const diff = mod(target.current - pos.current + n / 2, n) - n / 2
-          if (Math.abs(diff) < 0.02) {
-            pos.current = target.current
-            target.current = null
-            vel.current = 0
-          } else pos.current += diff * Math.min(1, dt * 6)
-        } else {
-          const goal = idle ? auto : 0
-          // Inertia after a drag eases back to the idle turn.
-          vel.current += (goal - vel.current) * Math.min(1, dt * 1.5)
-          pos.current += vel.current * dt
-        }
-      }
-      // One seek at a time; the next starts when this one lands.
-      const t = timeOf(pos.current)
-      if (!v.seeking && Math.abs(t - v.currentTime) > 0.5 / 24)
-        v.currentTime = t
+        raf = requestAnimationFrame(tick)
+      })
+      .catch(() => !stop && setFailed(true))
+    return () => {
+      stop = true
+      cancelAnimationFrame(raf)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [n])
+  }, [n, scene])
 
   const load = useCallback(async () => {
     const res = await fetch("/api/notes", { cache: "no-store" }).catch(
@@ -259,36 +208,49 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
           onPointerCancel={onPointerUp}
         >
           <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:top-[-4%] sm:w-[128%]">
-            {/* The first frame, shown until the video draws. */}
-            {!live && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src="/poster.avif"
-                alt=""
-                className="field absolute inset-0 size-full"
-              />
-            )}
-            <video
-              ref={video}
-              src="/tree.mp4"
-              muted
-              playsInline
-              loop
-              preload="auto"
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 size-px opacity-0"
-            />
             <canvas
               ref={canvas}
               width={scene.res}
               height={scene.res}
               className={cn(
-                "field absolute inset-0 size-full",
-                !live && "opacity-0"
+                "field absolute inset-0 size-full transition-opacity duration-500",
+                !ready && "opacity-0"
               )}
               aria-label="Christmas tree"
               role="img"
             />
+            {!ready && (
+              <div
+                role="status"
+                className="absolute inset-x-0 top-[38%] flex flex-col items-center gap-3 text-lg"
+              >
+                {failed ? (
+                  <>
+                    <p>Couldn’t load the tree.</p>
+                    <button
+                      type="button"
+                      onClick={() => location.reload()}
+                      className="font-bold underline underline-offset-4"
+                    >
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-4xl motion-safe:animate-spin [animation-duration:3s]">
+                      ❄️
+                    </span>
+                    <span className="sr-only">Loading</span>
+                    <span className="h-1.5 w-32 overflow-hidden rounded-full bg-[var(--ink)]/10">
+                      <span
+                        className="block h-full rounded-full bg-[var(--ink)]/60 transition-[width] duration-200"
+                        style={{ width: `${Math.round(progress * 100)}%` }}
+                      />
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
             {ready &&
               placed.map(({ note, p }) => {
                 const vis = Math.min(Math.max((p.facing - 0.08) / 0.3, 0), 1)

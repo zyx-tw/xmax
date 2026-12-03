@@ -15,6 +15,8 @@ export type Scene = {
   radius: (number | null)[][]
   // The star's box in the picture: [left, top, right, bottom] as fractions.
   star?: number[]
+  // The ground fades out between [from, to] from the axis; it reaches [2].
+  field?: number[]
 }
 
 export type Projected = {
