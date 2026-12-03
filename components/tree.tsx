@@ -263,7 +263,7 @@ export function Tree({ scene }: { scene: Scene }) {
             style={{ "--paper": PAPER[0] } as React.CSSProperties}
           >
             <span className="sticky block px-6 pt-4 pb-5 text-xl font-bold">
-              寫一張便利貼
+              寫便利貼
             </span>
           </button>
           <button
@@ -436,7 +436,7 @@ function Write({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} label="寫一張便利貼">
+    <Sheet open={open} onOpenChange={onOpenChange} label="寫便利貼">
       <form onSubmit={submit}>
         <BigNote color={paperOf(name.trim() || "?")} tilt={-1.5}>
           <label htmlFor="text" className="sr-only">
@@ -473,7 +473,7 @@ function Write({
             disabled={busy || !name.trim() || !text.trim()}
             className="rounded-full bg-[#c8102e] px-7 py-2.5 text-xl font-bold text-white shadow-lg transition hover:bg-[#e01e3c] active:scale-95 disabled:opacity-40"
           >
-            貼到樹上
+            貼上
           </button>
         </div>
       </form>
