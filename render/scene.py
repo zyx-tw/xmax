@@ -10,7 +10,7 @@ MODE = argv[0] if argv else "preview"
 OUT = argv[1] if len(argv) > 1 else r"C:\dev\xmas\out"
 os.makedirs(OUT, exist_ok=True)
 D = r"C:\dev\xmas\glb"
-FRAMES = int(os.environ.get("FRAMES", "120"))
+FRAMES = int(os.environ.get("FRAMES", "720"))
 RES = 1200
 FIELD_FROM = float(os.environ.get("FIELD_FROM", "7.5"))
 FIELD_TO = float(os.environ.get("FIELD_TO", "16"))
@@ -291,9 +291,13 @@ if MODE == "preview":
         sc.render.filepath = os.path.join(OUT, f"p{i:02d}.png")
         bpy.ops.render.render(write_still=True)
 else:
-    for i in range(FRAMES):
+    # START and COUNT render part of the turn, to check a short arc first.
+    start = int(os.environ.get("START", "0"))
+    count = int(os.environ.get("COUNT", str(FRAMES)))
+    for k in range(count):
+        i = (start + k) % FRAMES
         root.rotation_euler = (0, 0, -2 * math.pi * i / FRAMES)
         star.rotation_euler = (0, 0, 2 * math.pi * i / FRAMES)
-        sc.render.filepath = os.path.join(OUT, f"f{i:02d}.png")
+        sc.render.filepath = os.path.join(OUT, f"f{i:03d}.png")
         bpy.ops.render.render(write_still=True)
 print("DONE")
