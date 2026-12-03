@@ -10,7 +10,7 @@ docker compose up -d --wait web
 base=http://127.0.0.1:3999
 curl -fsS "$base/api/health" >/dev/null
 page=$(curl -fsS "$base/")
-grep -q 'aria-label="Write a note"' <<<"$page"
+grep -q 'aria-label="Christmas tree"' <<<"$page"
 curl -fsS -o /dev/null "$base/frames/f00.avif"
 out=$(curl -fsS -X POST "$base/api/notes" -H 'content-type: application/json' -d '{"name":"CI","text":"smoke","theta":10,"h":0.4}')
 id=$(grep -o '"id":[0-9]*' <<<"$out" | cut -d: -f2)
