@@ -11,8 +11,8 @@ base=http://127.0.0.1:3999
 curl -fsS "$base/api/health" >/dev/null
 page=$(curl -fsS "$base/")
 grep -q 'aria-label="Christmas tree"' <<<"$page"
-curl -fsS -o /dev/null "$base/poster.avif"
-test "$(curl -s -o /dev/null -w "%{http_code}" -r 0-99 "$base/tree.mp4")" = 206
+curl -fsS -o /dev/null "$base/3d/atlas.webp"
+curl -fsS -o /dev/null "$base/3d/scene.glb"
 out=$(curl -fsS -X POST "$base/api/notes" -H 'content-type: application/json' -d '{"name":"CI","text":"smoke","theta":10,"h":0.4}')
 id=$(grep -o '"id":[0-9]*' <<<"$out" | cut -d: -f2)
 curl -fsS "$base/api/notes" | grep -q '"smoke"'

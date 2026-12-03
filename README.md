@@ -4,7 +4,7 @@ A Christmas tree at xmax.zyx.tw where anyone writes a sticky note, signs it with
 
 ## Features
 
-- A low-poly snow field with the tree, a toy train, heaps of presents, a snowman and a reindeer, pre-rendered as a 720-frame turntable video, so it turns smoothly on any phone
+- A low-poly snow field with the tree, a toy train, heaps of presents, a snowman and a reindeer, with its lighting baked in Blender and drawn live with three.js, so any phone turns it at full frame rate
 - The field fades out toward the edge of the picture, into a page that follows the system light or dark theme
 - Notes placed on the tree surface: each keeps an angle and a height, and the page projects it onto the frame shown
 - A nickname remembered in the browser, no sign-in
@@ -29,13 +29,13 @@ Notes go to `data/xmas.db` (`DATA_DIR` moves it).
 blender -b --factory-startup --python render/scene.py -- full <out>
 ```
 
-It writes `f000.png` to `f719.png` and `scene.json` (camera and the tree's radius at each angle and height). `START` and `COUNT` render part of the turn, to check a short arc first. Then turn the frames into the video and the poster, and copy `scene.json` to `public/`:
+The `bake` mode bakes the lighting instead, for the page:
 
 ```sh
-render/encode.sh <frames> public
+FRAMES=360 blender -b --factory-startup --python render/scene.py -- bake <out>
 ```
 
-The video is opaque H.264 with the color on top and the alpha below; `lib/turntable.ts` joins them in WebGL, so the field fades into either theme. The tree turns on its own by playing the video, and a drag pauses it and seeks.
+It joins the props into one mesh, bakes them and the star into `atlas.png` and the ground into `ground.png`, and exports `scene.glb` with only geometry and the bake UVs. Convert both images to WebP (quality 85) into `public/3d/` with `scene.glb`, and copy `scene.json` to `public/`. `lib/diorama.ts` draws it unlit, fades the ground into the page and turns the star back so it always faces the camera; the notes are placed from `scene.json` as before.
 
 ## Deploy
 

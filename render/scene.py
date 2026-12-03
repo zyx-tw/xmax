@@ -1,6 +1,7 @@
 # Build the Christmas diorama and render a turntable.
 # blender -b --factory-startup --python scene.py -- <mode> <out_dir>
 #   mode: preview (frame 0 and 3 angles, fast) | full (FRAMES frames)
+#         | bake (textures and a GLB for the real-time page)
 import bpy, os, sys, math, json, random
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
@@ -277,12 +278,121 @@ ys = [1 - p.y for p in pts]
 star_box = [min(xs), min(ys), max(xs), max(ys)]
 cam_info = {
     "star": [round(v, 4) for v in star_box],
+    # The ground fades out between these distances from the axis; the baked
+    # ground disc reaches the third.
+    "field": [FIELD_FROM, FIELD_TO, FIELD_TO + 2],
     "res": RES, "frames": FRAMES, "lens": cam_d.lens, "sensor": cam_d.sensor_width,
     "location": list(cam.location), "matrix": [list(r) for r in cam.matrix_world],
     "treeHeight": H, "thetas": thetas, "hs": hs, "radius": radius,
 }
 with open(os.path.join(OUT, "scene.json"), "w") as f:
     json.dump(cam_info, f)
+
+if MODE == "bake":
+    # Bake the lighting into textures for the real-time page: the props and
+    # the star share one atlas, the ground has its own; the page fades the
+    # ground into itself. The GLB carries only geometry and the
+    # bake UVs; the page draws it unlit.
+    ATLAS = int(os.environ.get("ATLAS", "4096"))
+    sc.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "512"))
+    sc.render.bake.margin = 8
+    bpy.context.view_layer.update()
+    # Lamps hang off lantern meshes that the join below removes.
+    for o in bpy.data.objects:
+        if o.type == "LIGHT" and o.parent:
+            mw = o.matrix_world.copy()
+            o.parent = None
+            o.matrix_world = mw
+    # A smaller opaque ground with planar UVs; the fade moves to alpha.
+    bpy.data.objects.remove(ground)
+    RG = FIELD_TO + 2
+    bpy.ops.mesh.primitive_circle_add(vertices=128, radius=RG, fill_type="NGON", location=(0, 0, 0))
+    ground = bpy.context.object
+    ground.name = "ground"
+    ground.data.materials.append(mat("snow_bake", (0.86, 0.9, 0.97), 0.8))
+    uv = ground.data.uv_layers.new(name="bake")
+    for loop in ground.data.loops:
+        co = ground.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (co.x / (2 * RG) + 0.5, co.y / (2 * RG) + 0.5)
+
+    def deselect():
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+
+    # Join every prop into one mesh, keeping world transforms.
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o not in (ground, star)]
+    for o in meshes:
+        mw = o.matrix_world.copy()
+        o.parent = None
+        o.matrix_world = mw
+    deselect()
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    bpy.ops.object.join()
+    props = bpy.context.object
+    props.name = "props"
+    mw = star.matrix_world.copy()
+    star.parent = None
+    star.matrix_world = mw
+    star.name = "star"
+
+    # One UV layout for props and star together. The bake writes through the
+    # active UV layer; the models' colors still read the original one.
+    for o in (props, star):
+        orig = o.data.uv_layers.active
+        orig.active_render = True
+        o.data.uv_layers.active = o.data.uv_layers.new(name="bake")
+    deselect()
+    props.select_set(True)
+    star.select_set(True)
+    bpy.context.view_layer.objects.active = props
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.002)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    def target(objs, name, size):
+        img = bpy.data.images.new(name, size, size, alpha=False, float_buffer=True)
+        for o in objs:
+            for m in o.data.materials:
+                n = m.node_tree.nodes.new("ShaderNodeTexImage")
+                n.image = img
+                m.node_tree.nodes.active = n
+        return img
+
+    def bake(objs, img, path):
+        deselect()
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.bake(type="COMBINED", margin=8, use_clear=True)
+        img.save_render(path, scene=sc)
+        print("BAKED", path)
+
+    sc.render.image_settings.color_mode = "RGB"
+    atlas = target((props, star), "atlas", ATLAS)
+    bake([props, star], atlas, os.path.join(OUT, "atlas.png"))
+    gimg = target((ground,), "groundimg", 2048)
+    bake([ground], gimg, os.path.join(OUT, "ground.png"))
+
+    # Geometry only: one material slot each, bake UVs, Y up.
+    for o in (props, star, ground):
+        for layer in [l for l in o.data.uv_layers if l.name != "bake"]:
+            o.data.uv_layers.remove(layer)
+        for poly in o.data.polygons:
+            poly.material_index = 0
+        o.data.materials.clear()
+    deselect()
+    for o in (props, star, ground):
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.join(OUT, "scene.glb"), export_format="GLB",
+        use_selection=True, export_apply=True, export_normals=False,
+        export_materials="NONE", export_texcoords=True, export_yup=True,
+    )
+    print("DONE")
+    sys.exit(0)
 
 if MODE == "preview":
     for i in (0, 18, 36, 54):
