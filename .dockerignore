@@ -5,3 +5,4 @@ data
 render
 .env*
 !.env.example
+e2e

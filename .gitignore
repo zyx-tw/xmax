@@ -39,3 +39,7 @@ pnpm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 /data
+
+# Blender inputs and outputs (render/scene.py)
+/render/glb
+/render/out

@@ -162,7 +162,9 @@ export async function diorama(
       // The outline: a dark copy, a little larger, just behind the star.
       const line = o.clone()
       line.material = new MeshBasicMaterial({ color: 0x2a1a0d, side: BackSide })
-      const box = o.geometry.boundingBox ?? (o.geometry.computeBoundingBox(), o.geometry.boundingBox!)
+      const box =
+        o.geometry.boundingBox ??
+        (o.geometry.computeBoundingBox(), o.geometry.boundingBox!)
       const c = box.getCenter(new Vector3())
       line.geometry = o.geometry.clone()
       line.geometry.translate(-c.x, -c.y, -c.z)

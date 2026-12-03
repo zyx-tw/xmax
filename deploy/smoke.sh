@@ -16,6 +16,10 @@ curl -fsS -o /dev/null "$base/3d/scene.glb"
 out=$(curl -fsS -X POST "$base/api/notes" -H 'content-type: application/json' -d '{"name":"CI","text":"smoke","theta":10,"h":0.4}')
 id=$(grep -o '"id":[0-9]*' <<<"$out" | cut -d: -f2)
 curl -fsS "$base/api/notes" | grep -q '"smoke"'
+# The note's own page and its link preview, which reads fonts from disk.
+curl -fsS "$base/n/$id" | grep -q 'og:title" content="A note from CI"'
+test "$(curl -fsS -o /dev/null -w '%{content_type}' "$base/n/$id/opengraph-image")" = image/png
+test "$(curl -fsS -o /dev/null -w '%{content_type}' "$base/icon")" = image/png
 test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$base/api/notes?id=$id")" = 401
 curl -fsS -X DELETE "$base/api/notes?id=$id" -H "authorization: Bearer $token" >/dev/null
 ! curl -fsS "$base/api/notes" | grep -q '"smoke"'

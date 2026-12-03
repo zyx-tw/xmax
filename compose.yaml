@@ -18,7 +18,15 @@ services:
     ports:
       - "${XMAX_BIND:-127.0.0.1}:${XMAX_PORT:-3000}:3000"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:3000/api/health",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
