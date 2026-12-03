@@ -12,7 +12,7 @@ const notoSansTc = Noto_Sans_TC({
 });
 
 export const metadata: Metadata = {
-  title: "Task",
+  title: "聖誕樹",
   icons: "https://www.zyx.tw/favicon.ico",
 };
 
@@ -20,7 +20,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={notoSansTc.variable} suppressHydrationWarning>
+    <html lang="zh-Hant" className={notoSansTc.variable} suppressHydrationWarning>
       <head>
         <link
           rel="stylesheet"

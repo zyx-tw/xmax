@@ -221,3 +221,12 @@
   [data-slot="corner-edge"][data-edge="bottom"] {
     --edge-direction: to top;
 }
+/* The phone view crops into the tree: fade the cut edges instead of a hard line. */
+@media (width < 40rem) {
+  .stage-crop {
+    mask-image:
+      linear-gradient(to bottom, #000 72%, transparent),
+      linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+    mask-composite: intersect;
+  }
+}
