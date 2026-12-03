@@ -126,6 +126,10 @@ export async function diorama(
   world.add(turn)
   turn.add(starTurn)
   const lit = new MeshBasicMaterial({ map: atlas })
+  // The star keeps its own copy, so it stays bright when the night dims
+  // the rest.
+  const starLit = new MeshBasicMaterial({ map: atlas })
+  const dimmed: MeshBasicMaterial[] = [lit]
   gltf.scene.traverse((o) => {
     if (!(o instanceof Mesh)) return
     if (o.name === "ground") {
@@ -150,10 +154,11 @@ export async function diorama(
           )
       }
       o.material = mat
+      dimmed.push(mat)
       o.renderOrder = -1
       turn.add(o.clone())
     } else if (o.name === "star") {
-      o.material = lit
+      o.material = starLit
       // The outline: a dark copy, a little larger, just behind the star.
       const line = o.clone()
       line.material = new MeshBasicMaterial({ color: 0x2a1a0d, side: BackSide })
@@ -171,7 +176,9 @@ export async function diorama(
   })
 
   let size = 0
-  return (pos: number) => {
+  let last = -1
+  const draw = (pos: number) => {
+    last = pos
     const w = canvas.clientWidth
     if (w && w !== size) {
       size = w
@@ -184,4 +191,10 @@ export async function diorama(
     starTurn.rotation.y = -a
     renderer.render(world, camera)
   }
+  // At night the tree takes a cool, dim light, so its lights glow.
+  const night = (on: boolean) => {
+    for (const m of dimmed) m.color.set(on ? 0x8a93b8 : 0xffffff)
+    if (last >= 0) draw(last)
+  }
+  return { draw, night }
 }

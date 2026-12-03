@@ -10,6 +10,7 @@ import "@fontsource/huninn/400.css"
 import "./globals.css"
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://xmax.zyx.tw"),
   title: "Christmas Tree",
   description: "Write a sticky note and stick it on the tree.",
 }

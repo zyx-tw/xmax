@@ -58,3 +58,13 @@ export function deleteNote(id: number) {
 export function ping() {
   open().prepare("SELECT 1").get()
 }
+
+export function getNote(id: number): Note | undefined {
+  const row = open()
+    .prepare(
+      "SELECT id, name, text, theta, h, created_at AS createdAt FROM notes WHERE id = ?"
+    )
+    .get(id) as Note | undefined
+  // node:sqlite rows have a null prototype, which React will not pass on.
+  return row && { ...row }
+}

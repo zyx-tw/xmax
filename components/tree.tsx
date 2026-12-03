@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { freeSpot, project, type Scene } from "../lib/scene"
 import { diorama } from "../lib/diorama"
+import { paperOf, tiltOf } from "../lib/paper"
 import { cn } from "../lib/utils"
 
 type Note = {
@@ -16,7 +17,6 @@ type Note = {
   createdAt: string
 }
 
-const PAPER = ["#ffe66d", "#ffb3c7", "#b8f2a0", "#9fd8ff", "#ffc27a", "#d9c2ff"]
 const NAME_KEY = "xmas-name"
 // One full turn every 30 seconds while nobody touches the tree.
 const AUTO_TURN_S = 30
@@ -24,24 +24,36 @@ const IDLE_MS = 3000
 
 const mod = (a: number, n: number) => ((a % n) + n) % n
 
-// Each note takes the next color in turn, so neighbours differ.
-function paperOf(id: number) {
-  return PAPER[mod(id, PAPER.length)]
-}
+// The frame that turns a note to face the camera.
+const frameOf = (note: Note, n: number) => mod((note.theta + 90) / (360 / n), n)
 
-function tiltOf(id: number) {
-  return ((id * 47) % 17) - 8
-}
+// The tree's lights, lit at night: scattered over the surface by the golden
+// angle, so they never line up.
+const LIGHTS = Array.from({ length: 44 }, (_, i) => ({
+  theta: (i * 137.508) % 360,
+  h: 0.1 + (0.74 * (i + 0.5)) / 44,
+  color: ["#ffd36b", "#ff7a6b", "#8dffa8", "#7fc8ff"][i % 4],
+  delay: `${-((i * 0.37) % 2.4)}s`,
+}))
 
-export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
+export function Tree({
+  scene,
+  initial,
+  openId,
+}: {
+  scene: Scene
+  initial: Note[]
+  openId?: number
+}) {
   const n = scene.frames
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [frame, setFrame] = useState(0)
-  const pos = useRef(0)
+  const first = initial.find((note) => note.id === openId) ?? null
+  const [frame, setFrame] = useState(() => (first ? frameOf(first, n) : 0))
+  const pos = useRef(first ? frameOf(first, n) : 0)
   const vel = useRef(0)
   const [ready, setReady] = useState(false)
   const [notes, setNotes] = useState<Note[]>(initial)
-  const [open, setOpen] = useState<Note | null>(null)
+  const [open, setOpen] = useState<Note | null>(first)
   const [writing, setWriting] = useState(false)
   const [fresh, setFresh] = useState<number | null>(null)
   const lastTouch = useRef(0)
@@ -61,6 +73,23 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   }, [paused])
   const [progress, setProgress] = useState(0)
   const [failed, setFailed] = useState(false)
+  const dark = useDark()
+  const night = useRef<((on: boolean) => void) | null>(null)
+  const darkRef = useRef(dark)
+
+  // Night follows the system theme, live.
+  useEffect(() => {
+    darkRef.current = dark
+    night.current?.(dark)
+  }, [dark])
+
+  // An open note has its own address, to share; closing it goes home.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!opened.current && !open) return
+    opened.current = true
+    history.replaceState(null, "", open ? `/n/${open.id}` : "/")
+  }, [open])
 
   // Load the diorama, then one loop moves the tree and draws it.
   useEffect(() => {
@@ -68,8 +97,10 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
     let stop = false
     const auto = n / AUTO_TURN_S
     diorama(canvas.current!, scene, setProgress)
-      .then((draw) => {
+      .then(({ draw, night: setNight }) => {
         if (stop) return
+        night.current = setNight
+        setNight(darkRef.current)
         setReady(true)
         let last = performance.now()
         let drawn = -1
@@ -174,7 +205,7 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
 
   const goTo = useCallback(
     (note: Note) => {
-      target.current = mod((note.theta + 90) / (360 / n), n)
+      target.current = frameOf(note, n)
       lastTouch.current = performance.now()
     },
     [n]
@@ -194,6 +225,8 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
     setNotes((all) => [...all, note])
     setFresh(note.id)
     goTo(note)
+    // Once it is on the tree, open it, with its link to share.
+    setTimeout(() => setOpen(note), 900)
     return null
   }
 
@@ -202,6 +235,7 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
       <div className="snow" aria-hidden="true" />
       <main className="relative flex h-dvh flex-col items-center justify-center gap-2 overflow-hidden pt-4 pb-2">
         <h1 className="sr-only">Christmas Tree</h1>
+        <Countdown />
         {/* On a phone the view crops into the tree so notes stay big enough to tap. */}
         <div
           className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100dvh-11rem))] sm:overflow-visible"
@@ -254,6 +288,31 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
                 )}
               </div>
             )}
+            {ready &&
+              dark &&
+              LIGHTS.map((light, i) => {
+                const p = project(scene, light.theta, light.h, frame)
+                const vis = Math.min(Math.max((p.facing - 0.05) / 0.25, 0), 1)
+                if (vis <= 0) return null
+                return (
+                  <span
+                    key={i}
+                    aria-hidden="true"
+                    className="light"
+                    style={
+                      {
+                        left: `${p.x * 100}%`,
+                        top: `${p.y * 100}%`,
+                        zIndex: Math.round(p.facing * 100) - 1,
+                        opacity: vis,
+                        width: `${(1.3 * 22) / p.depth}cqw`,
+                        "--light": light.color,
+                        animationDelay: light.delay,
+                      } as React.CSSProperties
+                    }
+                  />
+                )
+              })}
             {ready &&
               placed.map(({ note, p }) => {
                 const vis = Math.min(Math.max((p.facing - 0.08) / 0.3, 0), 1)
@@ -334,15 +393,98 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
         label={open ? `Note from ${open.name}` : "Note"}
       >
         {open && (
-          <BigNote color={paperOf(open.id)}>
-            <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
-              {open.text}
-            </p>
-            <p className="mt-4 text-right text-lg font-bold">{open.name}</p>
-          </BigNote>
+          <>
+            <BigNote color={paperOf(open.id)}>
+              <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
+                {open.text}
+              </p>
+              <p className="mt-4 text-right text-lg font-bold">{open.name}</p>
+            </BigNote>
+            <Share note={open} />
+          </>
         )}
       </Sheet>
     </>
+  )
+}
+
+/** Whether the system theme is dark, kept up to date. */
+function useDark() {
+  const [dark, setDark] = useState(false)
+  useEffect(() => {
+    const q = matchMedia("(prefers-color-scheme: dark)")
+    const update = () => setDark(q.matches)
+    update()
+    q.addEventListener("change", update)
+    return () => q.removeEventListener("change", update)
+  }, [])
+  return dark
+}
+
+/** Days to Christmas, by the visitor's own clock. */
+function Countdown() {
+  const [line, setLine] = useState<string | null>(null)
+  useEffect(() => {
+    const show = () => {
+      const now = new Date()
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      const y = now.getFullYear()
+      if (now.getMonth() === 11 && now.getDate() === 25)
+        return setLine("Merry Christmas! 🎄")
+      if (now.getMonth() === 11 && now.getDate() > 25)
+        return setLine("Happy holidays! ✨")
+      const next = new Date(y, 11, 25)
+      const days = Math.round((next.getTime() - today.getTime()) / 86400000)
+      setLine(days === 1 ? "Christmas Eve! 🎅" : `${days} days to Christmas`)
+    }
+    show()
+    const id = setInterval(show, 60000)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <p
+      className={cn(
+        "pointer-events-none absolute inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] z-[160] text-center text-3xl font-bold transition-opacity duration-500",
+        !line && "opacity-0"
+      )}
+    >
+      {line ?? "\u00a0"}
+    </p>
+  )
+}
+
+/** Shares a note's link: the share sheet on a phone, the clipboard elsewhere. */
+function Share({ note }: { note: Note }) {
+  const [copied, setCopied] = useState(false)
+  async function share() {
+    const url = `${location.origin}/n/${note.id}`
+    if (navigator.share) {
+      await navigator
+        .share({ url, title: `A note from ${note.name}` })
+        .catch(() => {})
+      return
+    }
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1600)
+  }
+  return (
+    <div className="mt-6 flex items-center justify-center gap-3">
+      <button
+        type="button"
+        onClick={share}
+        aria-label="Share"
+        title="Share"
+        className="p-2 text-5xl leading-none outline-none transition-transform hover:scale-110 active:scale-95"
+      >
+        🔗
+      </button>
+      {copied && (
+        <p role="status" className="text-xl font-bold">
+          Link copied
+        </p>
+      )}
+    </div>
   )
 }
 
