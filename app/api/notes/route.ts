@@ -1,4 +1,6 @@
-import { addNote, listNotes, NAME_MAX, TEXT_MAX } from "@/lib/notes"
+import { timingSafeEqual } from "node:crypto"
+
+import { addNote, deleteNote, listNotes, NAME_MAX, TEXT_MAX } from "@/lib/notes"
 
 export const dynamic = "force-dynamic"
 
@@ -6,18 +8,25 @@ export function GET() {
   return Response.json({ notes: listNotes() })
 }
 
-// One note per client every 15 seconds keeps the tree from being flooded.
-const last = new Map<string, number>()
-const GAP_MS = 15_000
+// At most 10 notes a minute from one address keeps the tree from being
+// flooded. A whole lab shares one address, so the limit stays loose.
+const recent = new Map<string, number[]>()
+const WINDOW_MS = 60_000
+const PER_WINDOW = 10
 
 function clean(value: unknown, max: number) {
   if (typeof value !== "string") return ""
-  return value.replace(/\s+/g, " ").trim().slice(0, max)
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, max)
 }
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
-  const name = clean(body?.name, NAME_MAX)
+  const name = clean(body?.name, NAME_MAX).replace(/\n/g, " ")
   const text = clean(body?.text, TEXT_MAX)
   const theta = Number(body?.theta)
   const h = Number(body?.h)
@@ -38,14 +47,36 @@ export async function POST(request: Request) {
     request.headers.get("x-real-ip") ??
     "local"
   const now = Date.now()
-  if (now - (last.get(ip) ?? 0) < GAP_MS) {
+  const times = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS)
+  if (times.length >= PER_WINDOW) {
     return Response.json(
       { error: "Wait a few seconds before the next note." },
       { status: 429 }
     )
   }
-  last.set(ip, now)
-  if (last.size > 10_000) last.clear()
+  times.push(now)
+  recent.set(ip, times)
+  if (recent.size > 10_000) recent.clear()
   const note = addNote({ name, text, theta: ((theta % 360) + 360) % 360, h })
   return Response.json({ note }, { status: 201 })
+}
+
+function isOwner(request: Request) {
+  const token = process.env.XMAX_TOKEN ?? ""
+  const given =
+    request.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""
+  if (token.length < 32 || given.length !== token.length) return false
+  return timingSafeEqual(Buffer.from(given), Buffer.from(token))
+}
+
+// The owner takes a note off the tree: DELETE /api/notes?id=<id> with the token.
+export function DELETE(request: Request) {
+  if (!isOwner(request)) {
+    return Response.json({ error: "Unauthorized." }, { status: 401 })
+  }
+  const id = Number(new URL(request.url).searchParams.get("id"))
+  if (!Number.isInteger(id) || !deleteNote(id)) {
+    return Response.json({ error: "No such note." }, { status: 404 })
+  }
+  return new Response(null, { status: 204 })
 }

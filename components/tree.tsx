@@ -1,20 +1,7 @@
 "use client"
 
+import { Dialog } from "@base-ui/react/dialog"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-
-import { BottomCorners, cornerLink, LegalLinks, TopCorners } from "./corners"
-import { Button } from "./ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog"
-import { Input } from "./ui/input"
-import { Label } from "./ui/label"
-import { Textarea } from "./ui/textarea"
 
 import { freeSpot, project, type Scene } from "../lib/scene"
 import { cn } from "../lib/utils"
@@ -28,7 +15,7 @@ type Note = {
   createdAt: string
 }
 
-const PAPER = ["#fde68a", "#fbcfe8", "#bbf7d0", "#bae6fd", "#ddd6fe", "#fed7aa"]
+const PAPER = ["#ffe66d", "#ffb3c7", "#b8f2a0", "#9fd8ff", "#ffc27a", "#d9c2ff"]
 const NAME_KEY = "xmas-name"
 const AUTO_MS = 260
 const IDLE_MS = 4000
@@ -203,23 +190,12 @@ export function Tree({ scene }: { scene: Scene }) {
 
   return (
     <>
-      <TopCorners
-        fade
-        nav={
-          <button
-            type="button"
-            className={cornerLink}
-            onClick={() => setListing(true)}
-          >
-            全部 {notes.length}
-          </button>
-        }
-      />
-      <main className="flex min-h-svh flex-col items-center justify-center gap-6 px-(--gutter) pt-16 pb-20">
+      <div className="snow" aria-hidden="true" />
+      <main className="relative flex min-h-svh flex-col items-center justify-center gap-5 pt-6 pb-10">
         <h1 className="sr-only">聖誕樹</h1>
         {/* On a phone the view crops into the tree so notes stay big enough to tap. */}
         <div
-          className="stage-crop relative isolate aspect-[4/5] w-[calc(100%+2*var(--gutter))] cursor-grab touch-pan-y overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(100%,calc(100svh-11rem))] sm:overflow-visible"
+          className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100svh-9rem))] sm:overflow-visible"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -231,7 +207,7 @@ export function Tree({ scene }: { scene: Scene }) {
               width={scene.res}
               height={scene.res}
               className={cn(
-                "absolute inset-0 size-full transition-opacity duration-500",
+                "absolute inset-0 size-full transition-opacity duration-700",
                 ready ? "opacity-100" : "opacity-0"
               )}
               aria-label="聖誕樹"
@@ -253,8 +229,7 @@ export function Tree({ scene }: { scene: Scene }) {
                     }}
                     className={cn(
                       "absolute -translate-x-1/2 -translate-y-1/2 p-2 outline-offset-0",
-                      note.id === fresh &&
-                        "motion-safe:animate-in motion-safe:duration-500 motion-safe:fade-in motion-safe:zoom-in-150"
+                      note.id === fresh && "note-fresh"
                     )}
                     style={{
                       left: `${p.x * 100}%`,
@@ -264,85 +239,169 @@ export function Tree({ scene }: { scene: Scene }) {
                     }}
                   >
                     <span
-                      className="block size-[3.4cqw] min-h-3.5 min-w-3.5 shadow-[0_2px_3px_rgb(0_0_0/0.25)]"
-                      style={{
-                        background: paperOf(note.name),
-                        transform: `scale(${scale}) scaleX(${0.4 + 0.6 * p.facing}) rotate(${tiltOf(note.id)}deg)`,
-                      }}
-                    />
+                      className="sticky-wrap block"
+                      style={
+                        {
+                          "--paper": paperOf(note.name),
+                          transform: `scale(${scale}) scaleX(${0.4 + 0.6 * p.facing}) rotate(${tiltOf(note.id)}deg)`,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <span className="sticky block size-[3.6cqw] min-h-4 min-w-4" />
+                    </span>
                   </button>
                 )
               })}
           </div>
         </div>
-        <Button onClick={() => setWriting(true)}>寫便利貼</Button>
+
+        <div className="flex items-center gap-6">
+          <button
+            type="button"
+            onClick={() => setWriting(true)}
+            className="sticky-wrap -rotate-2 transition-transform hover:-rotate-1 hover:scale-105 active:scale-95"
+            style={{ "--paper": PAPER[0] } as React.CSSProperties}
+          >
+            <span className="sticky block px-6 pt-4 pb-5 text-xl font-bold">
+              寫一張便利貼
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setListing(true)}
+            className="text-lg text-[#fff8ec]/80 underline decoration-[#fff8ec]/30 underline-offset-4 hover:text-[#fff8ec]"
+          >
+            看全部 {notes.length} 張
+          </button>
+        </div>
       </main>
-      <BottomCorners fade links={<LegalLinks />} />
 
       <Write open={writing} onOpenChange={setWriting} onPost={post} />
 
-      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent>
-          {open && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{open.name}</DialogTitle>
-                <DialogDescription>
-                  {new Date(open.createdAt).toLocaleString("zh-TW", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </DialogDescription>
-              </DialogHeader>
-              <p
-                className="p-5 text-body break-words whitespace-pre-wrap text-neutral-900"
-                style={{ background: paperOf(open.name) }}
-              >
-                {open.text}
-              </p>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <Sheet
+        open={open !== null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        label={open ? `${open.name} 的便利貼` : "便利貼"}
+      >
+        {open && (
+          <BigNote color={paperOf(open.name)} tilt={tiltOf(open.id) / 3}>
+            <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
+              {open.text}
+            </p>
+            <p className="mt-4 flex items-baseline justify-between pr-[10%] text-lg">
+              <span className="text-[#3a2a1a]/55">
+                {new Date(open.createdAt).toLocaleDateString("zh-TW", {
+                  month: "long",
+                  day: "numeric",
+                })}
+              </span>
+              <span className="font-bold">{open.name}</span>
+            </p>
+          </BigNote>
+        )}
+      </Sheet>
 
-      <Dialog open={listing} onOpenChange={setListing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>全部便利貼</DialogTitle>
-          </DialogHeader>
-          {notes.length === 0 ? (
-            <p className="text-muted-foreground">還沒有便利貼</p>
-          ) : (
-            <ul className="-mx-2 flex flex-col">
-              {[...notes].reverse().map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    className="flex w-full items-start gap-3 px-2 py-2 text-left hover:bg-muted"
-                    onClick={() => {
-                      setListing(false)
-                      goTo(note)
-                      setTimeout(() => setOpen(note), 700)
-                    }}
-                  >
-                    <span
-                      className="mt-1.5 size-3 shrink-0"
-                      style={{ background: paperOf(note.name) }}
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-muted-foreground">
-                        {note.name}
-                      </span>
-                      <span className="block truncate">{note.text}</span>
+      <Sheet open={listing} onOpenChange={setListing} label="全部便利貼" wide>
+        {notes.length === 0 ? (
+          <p className="text-center text-xl">樹上還沒有便利貼</p>
+        ) : (
+          <ul className="grid max-h-[80svh] grid-cols-2 gap-5 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4">
+            {[...notes].reverse().map((note) => (
+              <li key={note.id}>
+                <button
+                  type="button"
+                  className="sticky-wrap block w-full transition-transform hover:scale-105"
+                  style={
+                    {
+                      "--paper": paperOf(note.name),
+                      transform: `rotate(${tiltOf(note.id) / 3}deg)`,
+                    } as React.CSSProperties
+                  }
+                  onClick={() => {
+                    setListing(false)
+                    goTo(note)
+                    setTimeout(() => setOpen(note), 700)
+                  }}
+                >
+                  <span className="sticky flex aspect-square flex-col p-3 text-left">
+                    <span className="line-clamp-4 flex-1 text-base leading-snug break-words">
+                      {note.text}
                     </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogContent>
-      </Dialog>
+                    <span className="truncate pr-[14%] text-right text-sm font-bold">
+                      {note.name}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Sheet>
     </>
+  )
+}
+
+/** A modal with no window chrome: the content floats on a dim night. */
+function Sheet({
+  open,
+  onOpenChange,
+  label,
+  wide = false,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  label: string
+  wide?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-[200] bg-[#0b1430]/70 backdrop-blur-sm transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup
+          aria-label={label}
+          className={cn(
+            "fixed top-1/2 left-1/2 z-[201] w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 outline-none",
+            wide && "w-[min(94vw,56rem)]"
+          )}
+        >
+          <Dialog.Title className="sr-only">{label}</Dialog.Title>
+          {children}
+          <Dialog.Close className="absolute -top-12 right-0 px-2 py-1 text-lg text-[#fff8ec]/80 hover:text-[#fff8ec]">
+            關閉
+          </Dialog.Close>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/** A full-size sticky note, the paper you read and write on. */
+function BigNote({
+  color,
+  tilt,
+  children,
+}: {
+  color: string
+  tilt: number
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      className="sticky-wrap pop"
+      style={
+        {
+          "--paper": color,
+          "--tilt": `${tilt}deg`,
+          transform: `rotate(${tilt}deg)`,
+        } as React.CSSProperties
+      }
+    >
+      <div className="sticky flex aspect-square flex-col px-7 pt-9 pb-8">
+        {children}
+      </div>
+    </div>
   )
 }
 
@@ -377,45 +436,47 @@ function Write({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>寫便利貼</DialogTitle>
-        </DialogHeader>
-        <form id="write" onSubmit={submit} className="flex flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="name">暱稱</Label>
-            <Input
+    <Sheet open={open} onOpenChange={onOpenChange} label="寫一張便利貼">
+      <form onSubmit={submit}>
+        <BigNote color={paperOf(name.trim() || "?")} tilt={-1.5}>
+          <label htmlFor="text" className="sr-only">
+            內容
+          </label>
+          <textarea
+            id="text"
+            value={text}
+            maxLength={140}
+            required
+            autoFocus
+            onChange={(e) => setText(e.target.value)}
+            className="min-h-0 w-full flex-1 resize-none bg-transparent text-2xl leading-relaxed outline-none placeholder:text-[#3a2a1a]/35"
+            placeholder="想說的話"
+          />
+          <div className="mt-4 flex items-baseline justify-end gap-2 pr-[10%] text-lg">
+            <label htmlFor="name" className="text-[#3a2a1a]/55">
+              署名
+            </label>
+            <input
               id="name"
               value={name}
               maxLength={20}
               required
               onChange={(e) => setName(e.target.value)}
+              className="w-36 border-b border-[#3a2a1a]/30 bg-transparent text-right font-bold outline-none focus:border-[#3a2a1a]/70"
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="text">內容</Label>
-            <Textarea
-              id="text"
-              value={text}
-              maxLength={140}
-              rows={4}
-              required
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
-          {error && <p className="text-destructive">{error}</p>}
-        </form>
-        <DialogFooter>
-          <Button
+        </BigNote>
+        <div className="mt-6 flex items-center justify-center gap-4">
+          {error && <p className="text-lg text-[#ffb3c7]">{error}</p>}
+          <button
             type="submit"
-            form="write"
             disabled={busy || !name.trim() || !text.trim()}
+            className="rounded-full bg-[#c8102e] px-7 py-2.5 text-xl font-bold text-white shadow-lg transition hover:bg-[#e01e3c] active:scale-95 disabled:opacity-40"
           >
-            貼上
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            貼到樹上
+          </button>
+        </div>
+      </form>
+    </Sheet>
   )
 }

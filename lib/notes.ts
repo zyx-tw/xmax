@@ -50,3 +50,11 @@ export function addNote(n: Omit<Note, "id" | "createdAt">): Note {
     )
     .get(n.name, n.text, n.theta, n.h) as Note
 }
+
+export function deleteNote(id: number) {
+  return open().prepare("DELETE FROM notes WHERE id = ?").run(id).changes > 0
+}
+
+export function ping() {
+  open().prepare("SELECT 1").get()
+}
