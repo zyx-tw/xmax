@@ -36,5 +36,5 @@ How this site is built and checked. The README has the commands.
 
 - The UI is English and follows the system theme. No `components/ui/`, no corner links.
 - Gaegu draws Latin, Huninn draws CJK. Only Gaegu's Latin subset loads, so full-width punctuation falls through to Huninn.
-- Site copy uses no em dashes and no `·`.
+- Site copy uses no em dashes and no middle dots (U+00B7).
 - Link previews (`app/opengraph-image.jpg`, `app/n/[id]/opengraph-image.tsx`) are 1200x630. The note preview reads woff files listed in `outputFileTracingIncludes` in `next.config.ts`; the smoke test fetches it.
