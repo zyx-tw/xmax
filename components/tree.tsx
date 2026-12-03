@@ -216,7 +216,7 @@ export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
               width={scene.res}
               height={scene.res}
               className={cn(
-                "field absolute inset-0 size-full transition-opacity duration-500",
+                "absolute inset-0 size-full transition-opacity duration-500",
                 !ready && "opacity-0"
               )}
               aria-label="Christmas tree"
