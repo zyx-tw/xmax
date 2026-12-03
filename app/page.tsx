@@ -1,9 +1,6 @@
-import { TaskShell } from "@/components/task-shell";
+import { Tree } from "@/components/tree"
+import scene from "@/public/scene.json"
 
 export default function Page() {
-  return (
-    <TaskShell title="Task">
-      <section aria-label="Workspace"></section>
-    </TaskShell>
-  );
+  return <Tree scene={scene} />
 }
