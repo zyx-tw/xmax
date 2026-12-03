@@ -32,7 +32,7 @@ function tiltOf(id: number) {
   return ((id * 47) % 17) - 8
 }
 
-export function Tree({ scene }: { scene: Scene }) {
+export function Tree({ scene, initial }: { scene: Scene; initial: Note[] }) {
   const n = scene.frames
   const canvas = useRef<HTMLCanvasElement>(null)
   const images = useRef<HTMLImageElement[]>([])
@@ -40,7 +40,7 @@ export function Tree({ scene }: { scene: Scene }) {
   const pos = useRef(0)
   const vel = useRef(0)
   const [ready, setReady] = useState(false)
-  const [notes, setNotes] = useState<Note[]>([])
+  const [notes, setNotes] = useState<Note[]>(initial)
   const [open, setOpen] = useState<Note | null>(null)
   const [writing, setWriting] = useState(false)
   const [fresh, setFresh] = useState<number | null>(null)
@@ -156,12 +156,8 @@ export function Tree({ scene }: { scene: Scene }) {
   }, [])
 
   useEffect(() => {
-    const first = setTimeout(load, 0)
     const id = setInterval(load, 20000)
-    return () => {
-      clearTimeout(first)
-      clearInterval(id)
-    }
+    return () => clearInterval(id)
   }, [load])
 
   const placed = useMemo(
@@ -238,23 +234,23 @@ export function Tree({ scene }: { scene: Scene }) {
   return (
     <>
       <div className="snow" aria-hidden="true" />
-      <main className="relative flex min-h-svh flex-col items-center justify-center gap-5 pt-6 pb-10">
+      <main className="relative flex h-dvh flex-col items-center justify-center gap-2 overflow-hidden pt-4 pb-2">
         <h1 className="sr-only">Christmas Tree</h1>
         {/* On a phone the view crops into the tree so notes stay big enough to tap. */}
         <div
-          className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100svh-13rem))] sm:overflow-visible"
+          className="stage-crop relative isolate aspect-[4/5] w-full cursor-grab overflow-hidden select-none active:cursor-grabbing sm:aspect-square sm:w-[min(92vw,calc(100dvh-11rem))] sm:overflow-visible"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:w-full">
+          <div className="@container absolute top-0 left-1/2 aspect-square w-[170%] -translate-x-1/2 sm:top-[-4%] sm:w-[128%]">
             <canvas
               ref={canvas}
               width={scene.res}
               height={scene.res}
               className={cn(
-                "absolute inset-0 size-full transition-opacity duration-700",
+                "field absolute inset-0 size-full transition-opacity duration-700",
                 ready ? "opacity-100" : "opacity-0"
               )}
               aria-label="Christmas tree"
@@ -308,7 +304,14 @@ export function Tree({ scene }: { scene: Scene }) {
                 }}
                 className="absolute z-[150] cursor-pointer rounded-full"
                 style={starBox(scene.star)}
-              />
+              >
+                <span
+                  aria-hidden="true"
+                  className="point absolute top-1/2 right-full mr-1 text-[4.5cqw] leading-none"
+                >
+                  👉
+                </span>
+              </button>
             )}
           </div>
         </div>
@@ -333,7 +336,7 @@ export function Tree({ scene }: { scene: Scene }) {
         label={open ? `Note from ${open.name}` : "Note"}
       >
         {open && (
-          <BigNote color={paperOf(open.id)} tilt={tiltOf(open.id) / 3}>
+          <BigNote color={paperOf(open.id)}>
             <p className="min-h-0 flex-1 overflow-y-auto text-2xl leading-relaxed break-words whitespace-pre-wrap">
               {open.text}
             </p>
@@ -382,23 +385,15 @@ function Sheet({
 /** A full-size sticky note, the paper you read and write on. */
 function BigNote({
   color,
-  tilt,
   children,
 }: {
   color: string
-  tilt: number
   children: React.ReactNode
 }) {
   return (
     <div
       className="sticky-wrap pop"
-      style={
-        {
-          "--paper": color,
-          "--tilt": `${tilt}deg`,
-          transform: `rotate(${tilt}deg)`,
-        } as React.CSSProperties
-      }
+      style={{ "--paper": color } as React.CSSProperties}
     >
       <div className="sticky flex aspect-square flex-col px-7 pt-9 pb-8">
         {children}
@@ -442,7 +437,7 @@ function Write({
   return (
     <Sheet open={open} onOpenChange={onOpenChange} label="Write a note">
       <form onSubmit={submit}>
-        <BigNote color={color} tilt={-1.5}>
+        <BigNote color={color}>
           <label htmlFor="text" className="sr-only">
             Message
           </label>
@@ -475,9 +470,11 @@ function Write({
           <button
             type="submit"
             disabled={busy || !name.trim() || !text.trim()}
-            className="rounded-full bg-[#c8102e] px-7 py-2.5 text-xl font-bold text-white shadow-lg transition hover:bg-[#e01e3c] active:scale-95 disabled:opacity-40"
+            aria-label="Stick it"
+            title="Stick it"
+            className="p-2 text-5xl leading-none transition-transform hover:scale-110 active:scale-95 disabled:opacity-35 disabled:grayscale"
           >
-            Stick it
+            📌
           </button>
         </div>
       </form>
@@ -497,10 +494,14 @@ function starBox([l, t, r, b]: number[]): React.CSSProperties {
 }
 
 /**
- * The notes as a row along the bottom, swiped sideways. The row loops: it
- * lays the notes out three times and, once a swipe settles, jumps back into
- * the middle copy. The note that settles in the center turns the tree to it.
+ * The notes as a row along the bottom. The row loops: it lays the notes out
+ * enough times to fill a few screens on each side and, once a scroll
+ * settles, jumps back into the middle copy. The wheel scrolls it from
+ * anywhere on the page. The note in the center, or under the mouse, turns
+ * the tree to it.
  */
+const CARD = 132 // w-28 plus gap-5, in px
+
 function NoteStrip({
   notes,
   onOpen,
@@ -514,11 +515,19 @@ function NoteStrip({
   const shown = useMemo(() => [...notes].reverse(), [notes])
   const n = shown.length
   const loops = n > 1
-  const copies = loops ? 3 : 1
+  const [screen, setScreen] = useState(1600)
+  useEffect(() => {
+    const fit = () => setScreen(window.innerWidth)
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [])
+  // Copies on each side of the middle one: three screens of notes.
+  const side = loops ? Math.ceil((3 * screen) / (CARD * n)) + 1 : 0
+  const copies = 2 * side + 1
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const jumping = useRef(false)
 
-  // Width of one copy of the row: from the first card to the first card of the next copy.
   const copyWidth = useCallback(() => {
     const el = row.current
     if (!el || !loops) return 0
@@ -529,14 +538,32 @@ function NoteStrip({
     )
   }, [loops, n])
 
+  const jump = useCallback((left: number) => {
+    const el = row.current!
+    jumping.current = true
+    el.scrollLeft = left
+    requestAnimationFrame(() => (jumping.current = false))
+  }, [])
+
   // Start in the middle copy, and stay there when notes come and go.
   useEffect(() => {
-    const el = row.current
-    if (!el || !loops) return
-    jumping.current = true
-    el.scrollLeft = copyWidth()
-    requestAnimationFrame(() => (jumping.current = false))
-  }, [loops, n, copyWidth])
+    if (loops) jump(copyWidth() * side)
+  }, [loops, n, side, copyWidth, jump])
+
+  // A vertical wheel anywhere scrolls the row. Snapping is off while the
+  // wheel turns, or each small step would snap back.
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const el = row.current
+      if (!el || document.querySelector("[role=dialog]")) return
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+      e.preventDefault()
+      el.style.scrollSnapType = "none"
+      el.scrollLeft += e.deltaY
+    }
+    window.addEventListener("wheel", onWheel, { passive: false })
+    return () => window.removeEventListener("wheel", onWheel)
+  }, [])
 
   function onScroll() {
     if (jumping.current) return
@@ -544,26 +571,16 @@ function NoteStrip({
     settle.current = setTimeout(() => {
       const el = row.current
       if (!el) return
-      const mid = el.scrollLeft + el.clientWidth / 2
-      let best = 0
-      let bestD = Infinity
-      Array.from(el.children).forEach((c, i) => {
-        const h = c as HTMLElement
-        const d = Math.abs(h.offsetLeft + h.offsetWidth / 2 - mid)
-        if (d < bestD) {
-          bestD = d
-          best = i
-        }
-      })
-      onFocus(shown[best % n])
-      if (!loops) return
-      const w = copyWidth()
-      const copy = Math.floor(best / n)
-      if (copy !== 1) {
-        jumping.current = true
-        el.scrollLeft += (1 - copy) * w
-        requestAnimationFrame(() => (jumping.current = false))
+      if (el.style.scrollSnapType) {
+        el.style.scrollSnapType = ""
+        return // snapping back on fires one more scroll, handled then
       }
+      const best = Math.round(el.scrollLeft / CARD)
+      const i = Math.min(Math.max(best, 0), n * copies - 1)
+      onFocus(shown[i % n])
+      if (!loops) return
+      const copy = Math.floor(i / n)
+      if (copy !== side) jump(el.scrollLeft + (side - copy) * copyWidth())
     }, 140)
   }
 
@@ -572,18 +589,20 @@ function NoteStrip({
     <div
       ref={row}
       onScroll={onScroll}
-      className="flex w-full snap-x snap-mandatory gap-5 overflow-x-auto px-[calc(50%-3.5rem)] pt-3 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex w-full shrink-0 snap-x snap-mandatory gap-5 overflow-x-auto px-[calc(50%-3.5rem)] pt-3 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {Array.from({ length: n * copies }, (_, i) => {
         const note = shown[i % n]
+        const hidden = loops && Math.floor(i / n) !== side
         return (
           <button
             key={i}
             type="button"
             aria-label={`Note from ${note.name}`}
-            aria-hidden={loops && Math.floor(i / n) !== 1 ? true : undefined}
-            tabIndex={loops && Math.floor(i / n) !== 1 ? -1 : undefined}
+            aria-hidden={hidden || undefined}
+            tabIndex={hidden ? -1 : undefined}
             onClick={() => onOpen(note)}
+            onPointerEnter={(e) => e.pointerType === "mouse" && onFocus(note)}
             className="sticky-wrap block w-28 shrink-0 snap-center transition-transform hover:scale-105 active:scale-95"
             style={
               {
