@@ -13,6 +13,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://xmax.zyx.tw"),
   title: "Christmas Tree",
   description: "Write a sticky note and stick it on the tree.",
+  twitter: { card: "summary_large_image" },
 }
 
 export const viewport: Viewport = {
