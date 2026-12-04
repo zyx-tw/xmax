@@ -8,7 +8,7 @@ name: xmax
 
 services:
   web:
-    image: ghcr.io/zyx-tw/xmax:${XMAX_VERSION:-latest}
+    image: ghcr.io/zyx1121/xmax:${XMAX_VERSION:-latest}
     init: true
     stop_grace_period: 3s
     restart: unless-stopped

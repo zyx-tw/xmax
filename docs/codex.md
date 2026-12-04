@@ -4,11 +4,11 @@ You can change [xmax.zyx.tw](https://xmax.zyx.tw) without writing code: tell Cod
 
 ## Set up once
 
-You need a GitHub account with access to `zyx-tw/xmax` (ask the owner) and a ChatGPT account.
+You need a GitHub account that the owner added to `zyx1121/xmax` as a collaborator, and a ChatGPT account.
 
 1. Open the ChatGPT app (or [chatgpt.com/codex](https://chatgpt.com/codex)) and choose **Codex**.
 2. Choose **Work in**, then **Cloud**, then **Select environment**, then **Create environment**.
-3. Connect GitHub when it asks, and pick the repository `zyx-tw/xmax`.
+3. Connect GitHub when it asks, and pick the repository `zyx1121/xmax`.
 4. Select **Get started**. Codex reads the repository and prepares it. If it asks for an install script, tell it: `bash .codex/setup.sh`.
 5. When it is done, select **Publish**.
 
