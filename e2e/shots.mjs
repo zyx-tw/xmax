@@ -1,11 +1,13 @@
 // Screenshots of the page for review: light and dark, desktop and phone.
-//   CHROME=<chromium path> node e2e/shots.mjs [url] [out_prefix]
+//   bun run shots [url] [out_prefix]
+// It uses the Chromium that .codex/setup.sh installs; CHROME points it at
+// another one.
 // It writes <prefix>-<l|d><d|p>-{home,wheel,write}.jpg: home, the row
 // after a scroll (desktop only), and the write dialog. A headless browser
 // needs the SwiftShader flags below for WebGL.
 import { chromium } from "playwright-core"
 
-const url = process.argv[2] ?? "http://localhost:3540/"
+const url = process.argv[2] ?? "http://localhost:3000/"
 const prefix = process.argv[3] ?? "/tmp/xmax"
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
