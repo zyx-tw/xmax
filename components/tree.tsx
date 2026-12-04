@@ -651,7 +651,7 @@ const NoteStrip = memo(function NoteStrip({
   const row = useRef<HTMLDivElement>(null)
   // Keep the bottom strip compact while leaving every note on the tree.
   // Notes are stored oldest-first, so take the newest ten and show them newest-first.
-  const shown = useMemo(() => notes.slice(-10).reverse(), [notes])
+  const shown = useMemo(() => notes.slice(-7).reverse(), [notes])
   const n = shown.length
   const loops = n > 1
   const [screen, setScreen] = useState(1600)
