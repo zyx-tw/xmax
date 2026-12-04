@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto"
 
 import { addNote, deleteNote, listNotes, NAME_MAX, TEXT_MAX } from "@/lib/notes"
+import { freeSpot } from "@/lib/scene"
+import scene from "@/public/scene.json"
 
 export const dynamic = "force-dynamic"
 
@@ -8,11 +10,10 @@ export function GET() {
   return Response.json({ notes: listNotes() })
 }
 
-// At most 10 notes a minute from one address keeps the tree from being
-// flooded. A whole lab shares one address, so the limit stays loose.
+// Allow a large group to share one public IP while retaining an abuse limit.
 const recent = new Map<string, number[]>()
 const WINDOW_MS = 60_000
-const PER_WINDOW = 10
+const PER_WINDOW = 300
 
 function clean(value: unknown, max: number) {
   if (typeof value !== "string") return ""
@@ -28,15 +29,14 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   const name = clean(body?.name, NAME_MAX).replace(/\n/g, " ")
   const text = clean(body?.text, TEXT_MAX)
-  const theta = Number(body?.theta)
-  const h = Number(body?.h)
+  const frame = Number(body?.frame)
   if (!name || !text) {
     return Response.json(
       { error: "Name and text are required." },
       { status: 400 }
     )
   }
-  if (!Number.isFinite(theta) || !Number.isFinite(h) || h < 0.1 || h > 0.9) {
+  if (!Number.isFinite(frame)) {
     return Response.json(
       { error: "The spot is not on the tree." },
       { status: 400 }
@@ -57,7 +57,11 @@ export async function POST(request: Request) {
   times.push(now)
   recent.set(ip, times)
   if (recent.size > 10_000) recent.clear()
-  const note = addNote({ name, text, theta: ((theta % 360) + 360) % 360, h })
+  // Allocate against the latest database state on the server, not a
+  // potentially stale note list in each visitor's browser.
+  const safeFrame = ((Math.round(frame) % scene.frames) + scene.frames) % scene.frames
+  const spot = freeSpot(scene, safeFrame, listNotes())
+  const note = addNote({ name, text, ...spot })
   return Response.json({ note }, { status: 201 })
 }
 
