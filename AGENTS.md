@@ -12,6 +12,26 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 How this site is built and checked. The README has the commands.
 
+## Working from a wish
+
+The person asking may not read code. They describe what they want to see
+("make the star red", "add snow on the presents"); you turn it into a change
+they can merge. [docs/codex.md](docs/codex.md) is their side of this.
+
+1. Set up once per container: `bash .codex/setup.sh`.
+2. Start the site: `bun run dev` (port 3000), wait for `curl -s localhost:3000/api/health` to print `ok`, then `bun run seed` for sample notes.
+3. Make the change. Keep it to what was asked.
+4. Check it: `bun run typecheck && bun run lint && npx prettier --check .`, then `bun run shots` and look at every picture in `/tmp/xmax-*.jpg`.
+5. Show the result: attach or describe the screenshots that show the change, in light and dark, phone and desktop where it matters.
+6. Reply in the language of the wish, in plain words, with no code unless asked. Say what changed on the page, not which files.
+7. Open a pull request. Title and description in English (Conventional Commits, for example `feat: red star`). The person merges it; a merge goes live on xmax.zyx.tw within a few minutes.
+
+When a wish needs something this repo cannot do, say so plainly and offer the nearest thing that works:
+
+- Moving, adding or removing things in the 3D scene, or changing their colors, needs a new bake in Blender on a GPU machine (see Scene below). Offer a page-side change instead (tint, lights, effects drawn on top), or say the owner has to bake it.
+- Notes are visitors' content. Never add, edit or delete notes on the live site; the seed is for the local dev server only.
+- Never touch `.github/`, `deploy/`, `Dockerfile` or `compose.yaml` for a wish; they ship the site.
+
 ## Loop
 
 1. Run `bun run dev` and change the code; the page hot reloads.

@@ -10,7 +10,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "shots": "node e2e/shots.mjs",
-    "publish-bake": "node render/publish.mjs"
+    "publish-bake": "node render/publish.mjs",
+    "seed": "node e2e/seed.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

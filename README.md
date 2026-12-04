@@ -80,6 +80,10 @@ bun run typecheck && bun run lint
 
 CI runs the typecheck and lint, builds the image in the pull request and runs `deploy/smoke.sh` against it.
 
+### Change it with Codex
+
+[docs/codex.md](docs/codex.md) walks someone who does not write code through changing the site with Codex: set up once, describe the change, merge the pull request. `.codex/setup.sh` prepares the container, and AGENTS.md tells Codex how to work.
+
 ### Check the page
 
 `bun run shots [url] [prefix]` drives a headless Chromium (`playwright-core`; set `CHROME` to its path) through light and dark, desktop and phone. It saves the home view, the row after a scroll and the write dialog, and prints whether the page scrolls and how many lights show.
