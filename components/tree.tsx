@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { freeSpot, project, type Scene } from "../lib/scene"
+import { project, type Scene } from "../lib/scene"
 import { diorama } from "../lib/diorama"
 import { paperOf, tiltOf } from "../lib/paper"
 import { cn } from "../lib/utils"
@@ -150,7 +150,7 @@ export function Tree({
   }, [])
 
   useEffect(() => {
-    const id = setInterval(load, 20000)
+    const id = setInterval(load, 5000)
     return () => clearInterval(id)
   }, [load])
 
@@ -212,11 +212,10 @@ export function Tree({
   )
 
   async function post(name: string, text: string) {
-    const spot = freeSpot(scene, Math.round(frame), notes)
     const res = await fetch("/api/notes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, text, ...spot }),
+      body: JSON.stringify({ name, text, frame: Math.round(frame) }),
     }).catch(() => null)
     if (!res) return "Couldn’t post. Try again."
     if (res.status === 429) return "Too fast. Wait a moment."
