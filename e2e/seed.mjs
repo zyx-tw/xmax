@@ -3,14 +3,14 @@
 // It does nothing when the tree already has notes.
 const url = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "")
 const WISHES = [
-  ["Emma", "Merry Christmas and a happy new year! 🎄"],
-  ["Liam", "Wishing you a cozy holiday full of joy."],
-  ["Olivia", "May all your wishes come true ✨"],
-  ["Noah", "Peace, love and lots of cookies 🍪"],
-  ["Ava", "Thank you for a wonderful year!"],
-  ["Lucas", "Let it snow, let it snow ❄️"],
-  ["Mia", "Eat well, sleep well, and rest well this holiday."],
-  ["Ethan", "Ho ho ho! Santa, I've been good this year 🎅"],
+  ["Emma", "May your Christmas be filled with little moments of joy! 🎄"],
+  ["Liam", "Wishing you warmth, laughter, and wonderful memories. ✨"],
+  ["Olivia", "May hope shine brightly in your heart this Christmas! ⭐"],
+  ["Noah", "Sending you peace, love, and a little Christmas magic. 🎁"],
+  ["Ava", "May your heart find joy in giving and receiving love. ❤️"],
+  ["Lucas", "Keep dreaming, keep smiling, and have a merry Christmas! ❄️"],
+  ["Mia", "Take a breath, slow down, and enjoy the wonder of Christmas. ☕"],
+  ["Ethan", "All I want for Christmas is… more cookies! 🍪"],
 ]
 
 const { notes } = await (await fetch(`${url}/api/notes`)).json()
