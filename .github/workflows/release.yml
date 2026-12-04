@@ -15,7 +15,7 @@ jobs:
       actions: read
       id-token: write
     with:
-      images: '["ghcr.io/zyx-tw/xmax"]'
+      images: '["ghcr.io/zyx1121/xmax"]'
       target: land
       tenant: compose
       app: xmax

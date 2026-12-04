@@ -4,7 +4,7 @@
 
 <p><strong>A shared Christmas tree where anyone sticks a note.</strong></p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/zyx-tw/xmax/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/zyx-tw/xmax/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/zyx1121/xmax/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/zyx1121/xmax/actions)
 
 </div>
 
@@ -73,7 +73,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 ## Development
 
 ```sh
-git clone https://github.com/zyx-tw/xmax && cd xmax
+git clone https://github.com/zyx1121/xmax && cd xmax
 bun install
 bun run typecheck && bun run lint
 ```
